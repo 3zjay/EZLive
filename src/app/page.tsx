@@ -31,7 +31,7 @@ const ECOSYSTEM_LINKS = [
   { name: 'Stats Engine', url: 'https://engine.hoopculture.ca/', label: 'engine.hoopculture.ca' },
   { name: 'Media Lab', url: 'https://media.hoopculture.ca/', label: 'media.hoopculture.ca' },
   { name: 'Live Scoreboard', url: 'https://scoreboard.hoopculture.ca/', label: 'scoreboard.hoopculture.ca' },
-  { name: 'Hoop Culture Live Studio', url: 'https://ezlive.vercel.app/', label: 'ezlive.vercel.app', active: true },
+  { name: 'Hoop Culture Broadcast Studio', url: '/', label: 'Broadcast Studio', active: true },
 ];
 
 const COURTS = [
@@ -136,7 +136,7 @@ export default function LandingPage() {
           />
           <div>
             <div className="text-xl font-black tracking-tight leading-none text-white flex items-center gap-2">
-              <span>Hoop Culture Live Studio</span>
+              <span>Hoop Culture Broadcast Studio</span>
               <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#e8430a]/20 text-[#ff6b1a] border border-[#e8430a]/30">
                 PRO 1080p • v{APP_VERSION}
               </span>
@@ -166,7 +166,7 @@ export default function LandingPage() {
 
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] text-xs font-bold uppercase tracking-widest mb-6">
           <Sparkles size={13} />
-          <span>The Courtside Broadcast Engine • ezlive.vercel.app</span>
+          <span>The Courtside Broadcast Engine • Hoop Culture Broadcast Studio</span>
         </div>
 
         <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight uppercase leading-[0.95] max-w-4xl mx-auto text-white">
@@ -428,8 +428,8 @@ export default function LandingPage() {
               className="w-9 h-9 object-contain"
             />
             <div>
-              <div className="font-black text-white text-sm">Hoop Culture Live Studio™</div>
-              <div className="text-[11px] text-[#a09080]">Powering basketball broadcasting worldwide • ezlive.vercel.app</div>
+              <div className="font-black text-white text-sm">Hoop Culture Broadcast Studio™</div>
+              <div className="text-[11px] text-[#a09080]">Powering basketball broadcasting worldwide • Official Hoop Culture Broadcast Engine</div>
             </div>
           </div>
 

@@ -82,7 +82,7 @@ const DEFAULT_SETTINGS: StreamSettings = {
     selectedPageName: '',
     selectedPageToken: '',
     broadcastTitle: 'Hoop Culture Live Broadcast',
-    broadcastDescription: 'Streaming live from Hoop Culture Live Studio',
+    broadcastDescription: 'Streaming live from Hoop Culture Broadcast Studio',
   },
 };
 
@@ -1975,7 +1975,7 @@ export default function StudioPage() {
             pageAccessToken: config.facebookPageToken,
             userAccessToken: token,
             title: config.title || 'Hoop Culture Live Broadcast',
-            description: config.description || 'Streaming live from Hoop Culture Live Studio',
+            description: config.description || 'Streaming live from Hoop Culture Broadcast Studio',
           }),
         });
 
@@ -2014,7 +2014,7 @@ export default function StudioPage() {
             groupId: config.facebookGroupId,
             userAccessToken: token,
             title: config.title || 'Hoop Culture Live Broadcast',
-            description: config.description || 'Streaming live from Hoop Culture Live Studio',
+            description: config.description || 'Streaming live from Hoop Culture Broadcast Studio',
           }),
         });
 

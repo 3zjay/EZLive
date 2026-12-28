@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'ca.hoopculture.ezlive',
-  appName: 'EZLiveStudio',
+  appName: 'Hoop Culture Broadcast Studio',
   webDir: 'public',
   server: {
     url: 'https://ezlive.vercel.app/studio',

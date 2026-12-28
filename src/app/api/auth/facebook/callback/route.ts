@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     <div style="font-size:36px;margin-bottom:12px;">⚠️</div>
     <h3 style="margin:0 0 8px 0;color:#fca5a5;">Authentication Cancelled</h3>
     <p style="color:#a8a29e;font-size:13px;line-height:1.5;">${escapeHtml(errorMsg)}</p>
-    <a href=${JSON.stringify(returnTo)} onclick="try{window.close();}catch(e){}" style="display:inline-block;text-decoration:none;margin-top:20px;padding:10px 24px;background:#e8430a;color:#ffffff;border-radius:10px;font-size:13px;font-weight:bold;cursor:pointer;">Return to EZLive Studio</a>
+    <a href=${JSON.stringify(returnTo)} onclick="try{window.close();}catch(e){}" style="display:inline-block;text-decoration:none;margin-top:20px;padding:10px 24px;background:#e8430a;color:#ffffff;border-radius:10px;font-size:13px;font-weight:bold;cursor:pointer;">Return to Hoop Culture Broadcast Studio</a>
   </div>
   <script>
     if (window.opener) {
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
     <div style="font-size:36px;margin-bottom:12px;">🔑</div>
     <h3 style="margin:0 0 8px 0;color:#fbbf24;">Server Setup Required</h3>
     <p style="color:#d6d3d1;font-size:13px;line-height:1.5;">${escapeHtml(msg)}</p>
-    <a href=${JSON.stringify(returnTo)} onclick="try{window.close();}catch(e){}" style="display:inline-block;text-decoration:none;margin-top:20px;padding:10px 24px;background:#e8430a;color:#ffffff;border-radius:10px;font-size:13px;font-weight:bold;cursor:pointer;">Return to EZLive Studio</a>
+    <a href=${JSON.stringify(returnTo)} onclick="try{window.close();}catch(e){}" style="display:inline-block;text-decoration:none;margin-top:20px;padding:10px 24px;background:#e8430a;color:#ffffff;border-radius:10px;font-size:13px;font-weight:bold;cursor:pointer;">Return to Hoop Culture Broadcast Studio</a>
   </div>
   <script>
     if (window.opener) {
@@ -147,7 +147,7 @@ export async function GET(req: NextRequest) {
     <div style="width:48px;height:48px;background:#1877f2;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px auto;color:white;font-weight:900;font-size:24px;">f</div>
     <h3 style="margin:0 0 8px 0;color:#4ade80;">Successfully Connected!</h3>
     <p style="color:#d6d3d1;font-size:13px;line-height:1.5;">Linked Facebook account: <strong>${escapeHtml(userData.name)}</strong></p>
-    <p style="color:#78716c;font-size:11px;margin-top:8px;">Returning to EZLive Studio automatically...</p>
+    <p style="color:#78716c;font-size:11px;margin-top:8px;">Returning to Hoop Culture Broadcast Studio automatically...</p>
     <a href=${JSON.stringify(returnTo)} onclick="try{window.close();}catch(e){}" style="display:inline-block;text-decoration:none;margin-top:18px;padding:12px 24px;background:linear-gradient(90deg,#e8430a,#ff6b1a);color:#ffffff;border-radius:12px;font-size:13px;font-weight:900;text-transform:uppercase;letter-spacing:0.5px;box-shadow:0 6px 20px rgba(232,67,10,0.35);">Continue to Studio →</a>
   </div>
   <script>
@@ -217,7 +217,7 @@ export async function GET(req: NextRequest) {
     <div style="font-size:36px;margin-bottom:12px;">⚠️</div>
     <h3 style="margin:0 0 8px 0;color:#fca5a5;">OAuth Error</h3>
     <p style="color:#a8a29e;font-size:13px;line-height:1.5;">${escapeHtml(errorMsg)}</p>
-    <a href=${JSON.stringify(returnTo)} onclick="try{window.close();}catch(e){}" style="display:inline-block;text-decoration:none;margin-top:20px;padding:10px 24px;background:#e8430a;color:#ffffff;border-radius:10px;font-size:13px;font-weight:bold;cursor:pointer;">Return to EZLive Studio</a>
+    <a href=${JSON.stringify(returnTo)} onclick="try{window.close();}catch(e){}" style="display:inline-block;text-decoration:none;margin-top:20px;padding:10px 24px;background:#e8430a;color:#ffffff;border-radius:10px;font-size:13px;font-weight:bold;cursor:pointer;">Return to Hoop Culture Broadcast Studio</a>
   </div>
   <script>
     if (window.opener) {

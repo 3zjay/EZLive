@@ -74,7 +74,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </span>
           </div>
           <div className="text-[11px] text-slate-400 flex items-center gap-2">
-            <span>Live Broadcast Studio</span>
+            <span>Broadcast Studio</span>
             <span>•</span>
             <span className="text-emerald-400 font-mono font-medium">{fps} FPS</span>
           </div>

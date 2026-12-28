@@ -121,7 +121,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
   const defaultDesc =
     settings.broadcastDescription ||
     (typeof window !== 'undefined' ? localStorage.getItem('ezlive_stream_desc') || '' : '') ||
-    'Live courtside basketball broadcast powered by Hoop Culture & EZLive. Real-time scores and stats.';
+    'Live courtside basketball broadcast powered by Hoop Culture Broadcast Studio. Real-time scores and stats.';
 
   const [title, setTitle] = useState(defaultTitle);
   const [description, setDescription] = useState(defaultDesc);
@@ -246,7 +246,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
             action: 'connect_profile',
             accessToken,
             title: title || 'Hoop Culture Live Championship',
-            description: description || 'Live courtside broadcast from EZLiveStudio by HoopCulture',
+            description: description || 'Live courtside broadcast from Hoop Culture Broadcast Studio',
           }),
         });
         const data = await res.json();

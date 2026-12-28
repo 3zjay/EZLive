@@ -154,9 +154,9 @@ export const StreamlabsTopBar: React.FC<StreamlabsTopBarProps> = ({
           <div className="hidden xs:block sm:block">
             <div className="text-[11px] sm:text-xs font-black tracking-tight flex items-center gap-1 leading-none">
               <span>Hoop Culture</span>
-              <span className="hidden md:inline text-[#ff6b1a]">Live Studio</span>
+              <span className="hidden md:inline text-[#ff6b1a]">Broadcast Studio</span>
               <span
-                title={`Hoop Culture Live Studio v1.2.0 (Build 12) • ${isNativeAndroid ? 'On-Device Android Native RTMP' : 'Web Video Engine'}`}
+                title={`Hoop Culture Broadcast Studio v1.2.0 (Build 12) • ${isNativeAndroid ? 'On-Device Android Native RTMP' : 'Web Video Engine'}`}
                 className={`text-[8px] sm:text-[9px] font-bold px-1 py-0.2 rounded border ${
                   isNativeAndroid
                     ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'

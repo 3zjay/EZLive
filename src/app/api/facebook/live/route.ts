@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
       const params = new URLSearchParams({
         access_token: token,
         title: title || 'Hoop Culture Live Broadcast',
-        description: description || 'Streamed live via EZLive Broadcast Studio',
+        description: description || 'Streamed live via Hoop Culture Broadcast Studio',
         status: 'LIVE_NOW',
         auto_go_live: 'true',
         stream_type: 'REGULAR',

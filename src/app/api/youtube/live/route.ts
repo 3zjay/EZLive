@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
               headers: authHeaders,
               body: JSON.stringify({
                 snippet: {
-                  title: 'EZLiveStudio by HoopCulture — Reusable 1080p60 Key',
+                  title: 'Hoop Culture Broadcast Studio — Reusable 1080p60 Key',
                 },
                 cdn: {
                   frameRate: '60fps',
@@ -220,7 +220,7 @@ export async function POST(req: NextRequest) {
               title: title || 'Hoop Culture Live Basketball Broadcast',
               description:
                 description ||
-                'Streaming live in 1080p60 via EZLiveStudio by HoopCulture (live.hoopculture.ca)',
+                'Streaming live in 1080p60 via Hoop Culture Broadcast Studio',
               scheduledStartTime,
             },
             status: {
@@ -280,7 +280,7 @@ export async function POST(req: NextRequest) {
             headers: authHeaders,
             body: JSON.stringify({
               snippet: {
-                title: `EZLiveStudio Reusable Stream Key`,
+                title: `Hoop Culture Broadcast Studio Reusable Stream Key`,
               },
               cdn: {
                 frameRate: '60fps',

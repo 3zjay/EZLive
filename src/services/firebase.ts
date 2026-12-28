@@ -192,7 +192,7 @@ export function hydrateLocalStorageFromCloudProfile(profile: UserSessionProfile)
         broadcastDescription:
           profile.streamSettings?.fbSettings?.broadcastDescription ||
           existingSettings.fbSettings?.broadcastDescription ||
-          'Streaming live from EZLiveStudio by HoopCulture',
+          'Streaming live from Hoop Culture Broadcast Studio',
       },
       ytSettings: {
         enabled: Boolean(yt?.streamKey || existingSettings.ytSettings?.enabled),
@@ -745,7 +745,7 @@ export async function syncUserRecord(
       broadcastDescription:
         existingCloud.streamSettings?.fbSettings?.broadcastDescription ||
         localSettingsObj.fbSettings?.broadcastDescription ||
-        'Streaming live from EZLiveStudio by HoopCulture',
+        'Streaming live from Hoop Culture Broadcast Studio',
       ...mergedFb,
     },
     ytSettings: {

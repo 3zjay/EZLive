@@ -3,13 +3,13 @@ import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 
 export const metadata: Metadata = {
-  title: "Hoop Culture Live Studio | Official Broadcast Engine",
+  title: "Hoop Culture Broadcast Studio | Official Broadcast Engine",
   description: "Cross-platform tablet broadcasting studio for basketball gyms. Live scoreboard integration, multi-court sessions, Facebook Live streaming, and instant game recordings.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black",
-    title: "Hoop Culture Live",
+    title: "Hoop Culture Broadcast Studio",
   },
   icons: {
     icon: "/hoop-culture-logo2.png",
