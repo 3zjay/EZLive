@@ -2,51 +2,54 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import {
   Tv,
   Radio,
-  Video,
   Layers,
-  Sparkles,
   MapPin,
-  ExternalLink,
-  ShieldCheck,
   Zap,
   Users,
-  CheckCircle2,
   HardDrive,
-  Flame,
   ArrowRight,
   LogIn,
   LogOut,
   Smartphone,
   Download,
+  Menu,
+  X,
+  Video,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
-import { APP_VERSION, APP_FULL_VERSION, APP_RELEASE_NAME } from '@/constants/version';
-
-const ECOSYSTEM_LINKS = [
-  { name: 'Hoop Culture Main', url: 'https://hoopculture.ca/', label: 'hoopculture.ca' },
-  { name: 'Stats Engine', url: 'https://engine.hoopculture.ca/', label: 'engine.hoopculture.ca' },
-  { name: 'Media Lab', url: 'https://media.hoopculture.ca/', label: 'media.hoopculture.ca' },
-  { name: 'Live Scoreboard', url: 'https://scoreboard.hoopculture.ca/', label: 'scoreboard.hoopculture.ca' },
-  { name: 'Hoop Culture Broadcast Studio', url: '/', label: 'Broadcast Studio', active: true },
-];
+import { APP_VERSION, APP_FULL_VERSION } from '@/constants/version';
 
 const COURTS = [
-  { id: 'court-1', name: 'Court 1 — Championship Hardwood', status: 'Live Ready', color: 'border-orange-500' },
-  { id: 'court-2', name: 'Court 2 — North Gym', status: 'Available', color: 'border-amber-500' },
-  { id: 'court-3', name: 'Court 3 — South Gym', status: 'Available', color: 'border-slate-700' },
-  { id: 'court-4', name: 'Court 4 — Training Facility', status: 'Available', color: 'border-slate-700' },
+  { id: 'court-1', name: 'Court 1 — Championship Hardwood', status: 'Live Ready', detail: 'Primary broadcast deck & main feed' },
+  { id: 'court-2', name: 'Court 2 — North Gym', status: 'Standby', detail: 'Independent tablet & stream target' },
+  { id: 'court-3', name: 'Court 3 — South Gym', status: 'Standby', detail: 'Independent tablet & stream target' },
+  { id: 'court-4', name: 'Court 4 — Training Facility', status: 'Standby', detail: 'Scrimmage, clinic & practice deck' },
 ];
 
+const DISPLAY_STYLE = { fontFamily: "'Anton', sans-serif" } as const;
+const COND_STYLE = { fontFamily: "'Barlow Condensed', sans-serif" } as const;
+
 export default function LandingPage() {
-  const router = useRouter();
   const [leagueEmail, setLeagueEmail] = useState('');
   const [leaguePassword, setLeaguePassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { user, profile, authError, clearAuthError, signInGoogle, signInFacebook, signInWithCredentials, signOut, updateAssignedCourt } = useAuth();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const {
+    user,
+    profile,
+    authError,
+    clearAuthError,
+    signInGoogle,
+    signInFacebook,
+    signInWithCredentials,
+    signOut,
+    updateAssignedCourt,
+  } = useAuth();
   const [selectedCourt, setSelectedCourt] = useState(profile?.assignedCourt || COURTS[0].name);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
@@ -64,415 +67,988 @@ export default function LandingPage() {
     }
   };
 
+  const activeCourtName = profile?.assignedCourt || selectedCourt;
+  const fbConnected = Boolean(profile?.connectedAccounts?.facebook?.connected);
+  const ytConnected = Boolean(profile?.connectedAccounts?.youtube?.connected);
+
   return (
-    <div className="min-h-screen bg-[#080605] text-[#f2ede8] font-sans overflow-x-hidden selection:bg-[#e8430a] selection:text-white">
-      {/* Top Ecosystem Bar */}
-      <div className="bg-[#100d0a] border-b border-[#2a1e14] px-4 py-2 text-xs">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 font-bold text-[#a09080]">
-            <Flame size={14} className="text-[#e8430a]" />
-            <span className="hidden sm:inline">HOOP CULTURE ECOSYSTEM:</span>
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              {ECOSYSTEM_LINKS.map((link) => (
-                <a
-                  key={link.label}
-                  href={link.url}
-                  target={link.active ? '_self' : '_blank'}
-                  rel="noreferrer"
-                  className={`px-2 py-0.5 rounded text-[11px] font-bold transition flex items-center gap-1 ${
-                    link.active
-                      ? 'bg-[#e8430a] text-white shadow-sm'
-                      : 'text-[#a09080] hover:text-[#f2ede8] hover:bg-[#1a1410]'
-                  }`}
-                >
-                  <span>{link.label}</span>
-                  {!link.active && <ExternalLink size={9} className="opacity-60" />}
-                </a>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {user ? (
-              <div className="flex items-center gap-2">
-                {user.photoURL ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={user.photoURL} alt={user.displayName || 'Operator'} className="w-5 h-5 rounded-full border border-[#ff6b1a]" />
-                ) : (
-                  <div className="w-5 h-5 rounded-full bg-[#e8430a] text-white flex items-center justify-center text-[10px] font-bold">
-                    {(user.displayName || 'O')[0].toUpperCase()}
-                  </div>
-                )}
-                <span className="text-slate-300 font-bold text-xs">{user.displayName}</span>
-                <button
-                  onClick={() => signOut()}
-                  className="text-slate-400 hover:text-white text-xs underline flex items-center gap-1 ml-2"
-                >
-                  <LogOut size={12} />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setIsAuthModalOpen(true)}
-                className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] hover:border-[#ff6b1a] font-bold text-xs transition"
-              >
-                <LogIn size={12} />
-                <span>Operator Login</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Navigation */}
-      <header className="max-w-7xl mx-auto px-4 py-5 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/hoop-culture-logo2.png"
-            alt="Hoop Culture"
-            className="w-10 h-10 object-contain drop-shadow-md"
-          />
-          <div>
-            <div className="text-xl font-black tracking-tight leading-none text-white flex items-center gap-2">
-              <span>Hoop Culture Broadcast Studio</span>
-              <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#e8430a]/20 text-[#ff6b1a] border border-[#e8430a]/30">
-                PRO 1080p • v{APP_VERSION}
-              </span>
-            </div>
-            <div className="text-[11px] font-bold tracking-widest text-[#a09080] uppercase mt-0.5">
-              OFFICIAL BROADCAST ENGINE™
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href="/studio"
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:from-[#ff6b1a] hover:to-[#ff8c00] text-white font-black text-sm tracking-wide shadow-xl shadow-[#e8430a]/25 transition active:scale-95"
-          >
-            <Radio size={16} className="animate-pulse" />
-            <span>LAUNCH STUDIO</span>
-            <ArrowRight size={16} />
-          </Link>
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <section className="relative max-w-7xl mx-auto px-4 pt-10 pb-20 text-center">
-        {/* Glow backdrop */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-[#e8430a]/15 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] text-xs font-bold uppercase tracking-widest mb-6">
-          <Sparkles size={13} />
-          <span>The Courtside Broadcast Engine • Hoop Culture Broadcast Studio</span>
-        </div>
-
-        <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight uppercase leading-[0.95] max-w-4xl mx-auto text-white">
-          OBS Studio Inside Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#ff6b1a] via-[#e8430a] to-[#ff8c00]">iPad & Tablet</span>
-        </h1>
-
-        <p className="mt-6 text-base sm:text-lg md:text-xl text-[#a09080] max-w-2xl mx-auto font-medium">
-          Walk into the gym carrying only a tablet. Mount it on a tripod, select your court, connect live Vercel scoreboard overlays, and stream 1080p directly to Facebook Live and YouTube.
-        </p>
-
-        {/* Primary Action Buttons */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-          <Link
-            href="/studio"
-            className="flex items-center gap-2 px-8 py-4 rounded-2xl bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:from-[#ff6b1a] hover:to-[#ff8c00] text-white font-black text-base uppercase tracking-wider shadow-2xl shadow-[#e8430a]/40 transition active:scale-95"
-          >
-            <Radio size={20} className="animate-pulse" />
-            <span>Open Broadcast Studio</span>
-          </Link>
-
-          {!user && (
-            <button
-              onClick={() => setIsAuthModalOpen(true)}
-              className="flex items-center gap-2 px-6 py-4 rounded-2xl bg-[#140f0c] hover:bg-[#1a1410] border border-[#3a2818] text-[#f2ede8] font-bold text-base transition shadow-lg"
-            >
-              <LogIn size={18} className="text-[#ff6b1a]" />
-              <span>Operator Sign In</span>
-            </button>
-          )}
-
-          <div className="flex flex-col items-center gap-2">
-            <a
-              href="/api/download/apk"
-              className="flex items-center gap-3 px-6 py-4 rounded-2xl bg-gradient-to-r from-emerald-950/80 via-[#140f0c] to-[#140f0c] hover:border-emerald-400 border border-emerald-500/50 text-emerald-300 hover:text-emerald-200 font-bold text-base transition shadow-xl group active:scale-95"
-            >
-              <Smartphone size={20} className="text-emerald-400 group-hover:scale-110 transition" />
-              <div className="text-left">
-                <div className="flex items-center gap-2">
-                  <span>Download Android App</span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    {APP_FULL_VERSION}
-                  </span>
-                </div>
-                <div className="text-[10px] text-emerald-400/70 font-normal">
-                  Samsung Fold 8 & Tablet Native RTMP Engine
-                </div>
-              </div>
-              <Download size={18} className="text-emerald-400 ml-1 group-hover:translate-y-0.5 transition" />
-            </a>
-            <div className="flex items-center gap-3 text-[11px] text-[#a09080]">
-              <a
-                href="https://github.com/3zjay/EZLive/releases/tag/latest-apk"
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-emerald-400 underline transition"
-              >
-                GitHub Release Mirror ↗
-              </a>
-              <span>•</span>
-              <a
-                href="https://github.com/3zjay/EZLive/releases"
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-emerald-400 underline transition"
-              >
-                All Releases
-              </a>
-            </div>
-          </div>
-
-          <a
-            href="https://scoreboard.hoopculture.ca"
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2 px-6 py-4 rounded-2xl bg-[#140f0c] hover:bg-[#1a1410] border border-[#3a2818] text-[#a09080] hover:text-white font-bold text-base transition shadow"
-          >
-            <Tv size={18} />
-            <span>Test Live Scoreboard</span>
-          </a>
-        </div>
-
-        {/* Operator Profile Card if Logged In */}
-        {user && (
-          <div className="mt-8 max-w-lg mx-auto p-4 rounded-2xl bg-[#140f0c] border border-[#3a2818] text-left shadow-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                {user.photoURL ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={user.photoURL} alt={user.displayName || 'Operator'} className="w-12 h-12 rounded-xl border-2 border-[#ff6b1a]" />
-                ) : (
-                  <div className="w-12 h-12 rounded-xl bg-[#e8430a] text-white flex items-center justify-center font-black text-lg">
-                    {(user.displayName || 'O')[0].toUpperCase()}
-                  </div>
-                )}
-                <div>
-                  <div className="font-black text-sm text-white flex items-center gap-2">
-                    <span>{user.displayName}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[9px] font-mono uppercase">
-                      Cloud Synced
-                    </span>
-                  </div>
-                  <div className="text-xs text-[#ff6b1a] font-bold flex items-center gap-1 mt-0.5">
-                    <MapPin size={12} />
-                    <span>{profile?.assignedCourt || selectedCourt}</span>
-                  </div>
-                </div>
-              </div>
-              <Link
-                href="/studio"
-                className="px-4 py-2 bg-[#e8430a] hover:bg-[#ff6b1a] text-white text-xs font-black uppercase rounded-xl transition"
-              >
-                Enter Studio
-              </Link>
-            </div>
-
-            {/* Streamlabs Connected Destinations Summary */}
-            <div className="pt-2.5 border-t border-[#2a1e14] flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="text-slate-400 font-bold uppercase text-[10px]">Linked Profile:</span>
-              <span
-                className={`px-2 py-0.5 rounded-md font-bold flex items-center gap-1 ${
-                  profile?.connectedAccounts?.facebook?.connected
-                    ? 'bg-blue-600/20 text-blue-300 border border-blue-500/40'
-                    : 'bg-slate-900 text-slate-500 border border-slate-800'
-                }`}
-              >
-                <span>f</span>
-                <span>
-                  {profile?.connectedAccounts?.facebook?.selectedPageName ||
-                    profile?.connectedAccounts?.facebook?.userName ||
-                    (profile?.connectedAccounts?.facebook?.connected ? 'Facebook Linked' : 'FB Not Linked')}
-                </span>
-              </span>
-              <span
-                className={`px-2 py-0.5 rounded-md font-bold flex items-center gap-1 ${
-                  profile?.connectedAccounts?.youtube?.connected
-                    ? 'bg-red-600/20 text-red-300 border border-red-500/40'
-                    : 'bg-slate-900 text-slate-500 border border-slate-800'
-                }`}
-              >
-                <span>▶</span>
-                <span>
-                  {profile?.connectedAccounts?.youtube?.channelTitle ||
-                    (profile?.connectedAccounts?.youtube?.connected ? 'YouTube Linked' : 'YT Not Linked')}
-                </span>
-              </span>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Multi-Court Session Selector */}
-      <section className="max-w-7xl mx-auto px-4 py-12 border-t border-[#2a1e14]">
-        <div className="text-center max-w-xl mx-auto mb-10">
-          <div className="text-xs font-black uppercase tracking-widest text-[#ff6b1a] mb-2">
-            MULTI-COURT TOURNAMENT ARCHITECTURE
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-black uppercase text-white">
-            Multiple Courts. Independent Operators.
-          </h2>
-          <p className="text-sm text-[#a09080] mt-2">
-            Broadcasting 4 games simultaneously on a weekend? Each court has its own tablet operator, individual scoreboard feed, and custom stream destination.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {COURTS.map((court) => {
-            const isSelected = (profile?.assignedCourt || selectedCourt) === court.name;
-            return (
-              <div
-                key={court.id}
-                onClick={() => handleSelectCourt(court.name)}
-                className={`p-5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden ${
-                  isSelected
-                    ? 'bg-[#1a1410] border-[#e8430a] ring-2 ring-[#e8430a]/40 shadow-xl'
-                    : 'bg-[#100d0a] border-[#2a1e14] hover:border-[#3a2818]'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    {court.status}
-                  </span>
-                </div>
-
-                <div className="text-base font-black text-white">{court.name}</div>
-                <div className="text-xs text-[#a09080] mt-1">
-                  1080p60 Camera • Scoreboard Bridge • MP4 Rec
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-[#2a1e14] flex items-center justify-between text-xs font-bold">
-                  <span className={isSelected ? 'text-[#ff6b1a]' : 'text-slate-400'}>
-                    {isSelected ? '✓ Assigned Court' : 'Click to Select'}
-                  </span>
-                  <Link
-                    href="/studio"
-                    className="text-[#ff6b1a] hover:underline"
-                  >
-                    Open Studio →
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Feature Breakdown: Why This Replaces OBS & Laptops */}
-      <section className="max-w-7xl mx-auto px-4 py-16 border-t border-[#2a1e14]">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Card 1 */}
-          <div className="p-6 rounded-2xl bg-[#100d0a] border border-[#2a1e14]">
-            <div className="w-12 h-12 rounded-xl bg-[#e8430a]/15 text-[#ff6b1a] flex items-center justify-center mb-4">
-              <Zap size={24} />
-            </div>
-            <h3 className="text-lg font-black uppercase text-white mb-2">
-              No Laptop. Zero Hardware Encoders.
-            </h3>
-            <p className="text-sm text-[#a09080]">
-              Eliminates the heavy laptop, Camo Studio phone tethering, HDMI capture cards, and home RTX 3090 PCs. The iPad Pro handles 100% of the canvas rendering and encoding.
-            </p>
-          </div>
-
-          {/* Card 2 */}
-          <div className="p-6 rounded-2xl bg-[#100d0a] border border-[#2a1e14]">
-            <div className="w-12 h-12 rounded-xl bg-[#c8841a]/15 text-amber-400 flex items-center justify-center mb-4">
-              <Tv size={24} />
-            </div>
-            <h3 className="text-lg font-black uppercase text-white mb-2">
-              Live Vercel Scoreboards
-            </h3>
-            <p className="text-sm text-[#a09080]">
-              Direct real-time integration with <code className="text-amber-300">scoreboard.hoopculture.ca</code>. When the scorekeeper updates the game on a second tablet, the graphics update on stream instantly.
-            </p>
-          </div>
-
-          {/* Card 3 */}
-          <div className="p-6 rounded-2xl bg-[#100d0a] border border-[#2a1e14]">
-            <div className="w-12 h-12 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mb-4">
-              <HardDrive size={24} />
-            </div>
-            <h3 className="text-lg font-black uppercase text-white mb-2">
-              Instant Local MP4 Recording
-            </h3>
-            <p className="text-sm text-[#a09080]">
-              Records the full broadcast with overlays straight to your iPad Files or Photos app in high-bitrate MP4. Zero cloud storage fees; ready for Hoop Culture media production immediately.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-[#2a1e14] bg-[#100d0a] py-12 px-4 text-xs text-[#a09080]">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-[#080605] text-[#f2ede8] overflow-x-hidden selection:bg-[#e8430a] selection:text-white">
+      {/* STICKY NAVIGATION */}
+      <header className="sticky top-0 z-40 bg-[#080605]/95 backdrop-blur-md">
+        <div className="max-w-[1220px] mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-3 shrink-0" aria-label="Hoop Culture Broadcast Studio Home">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/hoop-culture-logo2.png"
-              alt="Hoop Culture"
-              className="w-9 h-9 object-contain"
+              alt="Hoop Culture Logo"
+              className="h-10 w-auto object-contain"
             />
-            <div>
-              <div className="font-black text-white text-sm">Hoop Culture Broadcast Studio™</div>
-              <div className="text-[11px] text-[#a09080]">Powering basketball broadcasting worldwide • Official Hoop Culture Broadcast Engine</div>
-            </div>
+            <span
+              style={COND_STYLE}
+              className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#1a1410] text-[11px] font-extrabold uppercase tracking-[2px] text-[#f2ede8] whitespace-nowrap"
+            >
+              Broadcast Studio
+            </span>
+            <span className="hidden sm:inline-block font-mono text-[10px] text-[#a09080] tabular-nums">
+              v{APP_VERSION}
+            </span>
+          </Link>
+
+          <nav className="hidden lg:flex items-center gap-6" aria-label="Primary Navigation">
+            <a
+              href="#studio-preview"
+              style={COND_STYLE}
+              className="text-[13px] font-bold uppercase tracking-[1.8px] text-[#a09080] hover:text-[#f2ede8] transition-colors whitespace-nowrap"
+            >
+              Studio Console
+            </a>
+            <a
+              href="#courts"
+              style={COND_STYLE}
+              className="text-[13px] font-bold uppercase tracking-[1.8px] text-[#a09080] hover:text-[#f2ede8] transition-colors whitespace-nowrap"
+            >
+              Courts
+            </a>
+            <a
+              href="#features"
+              style={COND_STYLE}
+              className="text-[13px] font-bold uppercase tracking-[1.8px] text-[#a09080] hover:text-[#f2ede8] transition-colors whitespace-nowrap"
+            >
+              Features
+            </a>
+            <a
+              href="#android"
+              style={COND_STYLE}
+              className="text-[13px] font-bold uppercase tracking-[1.8px] text-[#a09080] hover:text-[#f2ede8] transition-colors whitespace-nowrap"
+            >
+              Android App
+            </a>
+          </nav>
+
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
+            {user ? (
+              <>
+                <div
+                  title={user.displayName || 'Active Operator'}
+                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#1a1410] border border-[#3a2818] font-mono text-[11px] text-[#f2ede8] max-w-[168px]"
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#10b981] shrink-0" />
+                  <span className="truncate">{user.displayName || 'Operator'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => signOut()}
+                  style={COND_STYLE}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[5px] border border-[#3a2818] bg-transparent hover:border-[#e53935] hover:text-[#ff8a80] text-[#a09080] text-[12px] font-bold uppercase tracking-[1.5px] transition-colors cursor-pointer"
+                >
+                  <LogOut size={13} />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsAuthModalOpen(true)}
+                style={COND_STYLE}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[5px] border border-[#3a2818] bg-[#120e0b] hover:border-[#f2ede8] text-[#f2ede8] text-[13px] font-bold uppercase tracking-[1.6px] transition-colors cursor-pointer"
+              >
+                <LogIn size={13} />
+                <span>Login</span>
+              </button>
+            )}
+
+            <Link
+              href="/studio"
+              style={COND_STYLE}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[5px] bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:from-[#ff6b1a] hover:to-[#ff8c00] text-white text-[13px] font-extrabold uppercase tracking-[1.6px] transition-all whitespace-nowrap"
+            >
+              <span>{user ? 'Open Studio' : 'Launch Studio'}</span>
+              <ArrowRight size={14} />
+            </Link>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <a href="https://hoopculture.ca" className="hover:text-white transition">hoopculture.ca</a>
-            <span>•</span>
-            <a href="https://engine.hoopculture.ca" className="hover:text-white transition">engine.hoopculture.ca</a>
-            <span>•</span>
-            <a href="https://media.hoopculture.ca" className="hover:text-white transition">media.hoopculture.ca</a>
-            <span>•</span>
-            <a href="https://scoreboard.hoopculture.ca" className="hover:text-white transition">scoreboard.hoopculture.ca</a>
-            <span>•</span>
-            <Link href="/studio" className="text-[#ff6b1a] font-bold hover:underline">Studio Console</Link>
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen((v) => !v)}
+            aria-label="Toggle Menu"
+            aria-expanded={isMobileMenuOpen}
+            className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-[5px] border border-[#3a2818] bg-[#1a1410] text-[#f2ede8] cursor-pointer"
+          >
+            {isMobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </div>
+
+        {/* 2px Fire-Line Bottom Border */}
+        <div className="h-[2px] w-full bg-gradient-to-r from-[#e8430a] via-[#ff6b1a] to-[#ff8c00]" />
+
+        {/* Mobile Drawer */}
+        {isMobileMenuOpen && (
+          <div className="md:hidden border-b border-[#2a1e14] bg-[#0c0907] px-5 py-4 space-y-4">
+            <nav className="flex flex-col gap-1" aria-label="Mobile Navigation">
+              {[
+                { href: '#studio-preview', label: 'Studio Console' },
+                { href: '#courts', label: 'Courts' },
+                { href: '#features', label: 'Features' },
+                { href: '#android', label: 'Android App' },
+              ].map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  style={COND_STYLE}
+                  className="px-2.5 py-2 rounded text-[15px] font-bold uppercase tracking-[2px] text-[#f2ede8] hover:bg-[#1a1410]"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-[#2a1e14]">
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    signOut();
+                  }}
+                  style={COND_STYLE}
+                  className="flex-1 px-4 py-2.5 rounded-[5px] border border-[#3a2818] text-[#a09080] text-[13px] font-bold uppercase tracking-[1.5px]"
+                >
+                  Sign Out
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsAuthModalOpen(true);
+                  }}
+                  style={COND_STYLE}
+                  className="flex-1 px-4 py-2.5 rounded-[5px] border border-[#3a2818] bg-[#120e0b] text-[#f2ede8] text-[13px] font-bold uppercase tracking-[1.5px]"
+                >
+                  Login
+                </button>
+              )}
+              <Link
+                href="/studio"
+                onClick={() => setIsMobileMenuOpen(false)}
+                style={COND_STYLE}
+                className="flex-1 text-center px-4 py-2.5 rounded-[5px] bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] text-white text-[13px] font-extrabold uppercase tracking-[1.5px]"
+              >
+                Launch Studio →
+              </Link>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main>
+        {/* EDITORIAL HERO */}
+        <section className="relative border-b border-[#2a1e14] py-12 sm:py-16 lg:py-[72px]">
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)] gap-10 lg:gap-12 items-center">
+              {/* Left Copy */}
+              <div className="flex flex-col items-start">
+                <div className="inline-flex items-center gap-2.5">
+                  <span className="w-[22px] h-[2px] bg-[#e8430a] inline-block" />
+                  <span
+                    style={COND_STYLE}
+                    className="text-[12px] font-extrabold uppercase tracking-[2.4px] text-[#ff6b1a]"
+                  >
+                    Hoop Culture™ Broadcast Studio
+                  </span>
+                </div>
+
+                <h1
+                  style={DISPLAY_STYLE}
+                  className="mt-4 mb-5 text-[clamp(2.55rem,5.6vw,4.65rem)] leading-[0.96] tracking-[0.6px] uppercase text-[#f2ede8] font-normal"
+                >
+                  OBS Studio Inside
+                  <span className="block text-[#e8430a]">Your iPad &amp; Tablet</span>
+                </h1>
+
+                <p className="text-[15.5px] leading-[1.65] text-[#a09080] max-w-[540px] mb-7">
+                  Walk into any gym carrying only a tablet. Mount it on a tripod, select your court, sync live Hoop Culture scoreboards, and stream 1080p directly to Facebook Live, YouTube, or Custom RTMP.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto mb-5">
+                  <Link
+                    href="/studio"
+                    style={COND_STYLE}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-[5px] bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:from-[#ff6b1a] hover:to-[#ff8c00] text-white text-[14px] font-extrabold uppercase tracking-[1.6px] transition-all"
+                  >
+                    <Radio size={16} />
+                    <span>Launch Broadcast Studio →</span>
+                  </Link>
+
+                  {!user ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsAuthModalOpen(true)}
+                      style={COND_STYLE}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[5px] border border-[#3a2818] bg-[#120e0b] hover:border-[#e8430a] text-[#f2ede8] text-[14px] font-bold uppercase tracking-[1.6px] transition-colors cursor-pointer"
+                    >
+                      <LogIn size={15} />
+                      <span>Operator Sign In</span>
+                    </button>
+                  ) : (
+                    <a
+                      href="#android"
+                      style={COND_STYLE}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-[5px] border border-[#3a2818] bg-[#120e0b] hover:border-[#e8430a] text-[#f2ede8] text-[14px] font-bold uppercase tracking-[1.6px] transition-colors"
+                    >
+                      <Smartphone size={15} />
+                      <span>Download Android App</span>
+                    </a>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-5 text-[13px] font-semibold">
+                  <a
+                    href="#studio-preview"
+                    style={COND_STYLE}
+                    className="uppercase tracking-[1.6px] text-[#a09080] hover:text-[#ff6b1a] transition-colors"
+                  >
+                    See Studio Console ↓
+                  </a>
+                  <a
+                    href="https://scoreboard.hoopculture.ca"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={COND_STYLE}
+                    className="inline-flex items-center gap-1 uppercase tracking-[1.6px] text-[#a09080] hover:text-[#ff6b1a] transition-colors"
+                  >
+                    <span>Open Scoreboard Suite</span>
+                    <ExternalLink size={12} />
+                  </a>
+                  <Link
+                    href="/guest"
+                    style={COND_STYLE}
+                    className="uppercase tracking-[1.6px] text-[#a09080] hover:text-[#ff6b1a] transition-colors"
+                  >
+                    Guest Greenroom →
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8 pt-5 border-t border-[#2a1e14] w-full">
+                  {[
+                    { val: '1080p60', label: 'Direct GPU Video' },
+                    { val: '4 Courts', label: 'Independent Feeds' },
+                    { val: '5 Docks', label: 'Scenes, Audio & Replay' },
+                    { val: 'Local MP4', label: 'Zero Cloud Fees' },
+                  ].map((stat) => (
+                    <div key={stat.val} className="flex flex-col gap-0.5">
+                      <span
+                        style={DISPLAY_STYLE}
+                        className="text-[19px] leading-[1.05] tracking-[0.4px] text-[#f2ede8] tabular-nums whitespace-nowrap"
+                      >
+                        {stat.val}
+                      </span>
+                      <span
+                        style={COND_STYLE}
+                        className="text-[10.5px] font-bold uppercase tracking-[1.8px] text-[#604838]"
+                      >
+                        {stat.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right Hero Preview Card */}
+              <aside
+                aria-label="Hoop Culture Broadcast Studio Preview"
+                className="bg-[#120e0b] border border-[#3a2818] rounded-[10px] overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col"
+              >
+                <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#080605]/85 border-b border-[#2a1e14]">
+                  <span
+                    style={COND_STYLE}
+                    className="text-[12px] font-extrabold uppercase tracking-[2px] text-[#f2ede8]"
+                  >
+                    Hoop Culture Broadcast Studio
+                  </span>
+                  <span
+                    style={COND_STYLE}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[#e8430a]/45 bg-[#e8430a]/15 text-[11px] font-extrabold uppercase tracking-[1.5px] text-[#ff8c52] whitespace-nowrap"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                    1080p Live
+                  </span>
+                </div>
+
+                <div className="relative aspect-video bg-[#080605]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/promo-broadcast-studio.jpg"
+                    alt="Hoop Culture Broadcast Studio running inside a courtside iPad Pro with live basketball program feed, Stadium Pill scorebug, 5-dock OBS console, and instant replay"
+                    className="w-full h-full object-cover block"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-[#2a1e14] bg-[#100d0a]">
+                  {[
+                    { title: 'Facebook & YouTube', sub: '1-tap live stream' },
+                    { title: 'Live Scoreboard HUD', sub: 'Instant court sync' },
+                    { title: '10s Slow-Mo Replay', sub: '+ Local MP4 rec' },
+                  ].map((perk, idx) => (
+                    <div
+                      key={perk.title}
+                      className={`px-3 py-3.5 text-center ${
+                        idx < 2 ? 'border-b sm:border-b-0 sm:border-r border-[#2a1e14]' : ''
+                      }`}
+                    >
+                      <strong
+                        style={COND_STYLE}
+                        className="block text-[12px] font-extrabold uppercase tracking-[1.4px] text-[#f2ede8]"
+                      >
+                        {perk.title}
+                      </strong>
+                      <span className="block text-[12px] text-[#a09080] mt-0.5">{perk.sub}</span>
+                    </div>
+                  ))}
+                </div>
+              </aside>
+            </div>
+
+            {/* Active Operator Session Strip (Signed-In Only) */}
+            {user && (
+              <div className="mt-8 p-4 sm:px-5 rounded-lg bg-[#120e0b] border border-[#3a2818] border-l-[3px] border-l-[#e8430a] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {user.photoURL ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName || 'Operator'}
+                      className="w-11 h-11 rounded border border-[#ff6b1a] object-cover shrink-0"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded bg-[#e8430a] text-white flex items-center justify-center font-bold text-base shrink-0">
+                      {(user.displayName || 'O')[0].toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-[15px] text-[#f2ede8] truncate">
+                        {user.displayName}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[#10b981]/15 border border-[#10b981]/35 text-[#10b981] font-mono text-[10px] uppercase tracking-wider">
+                        Cloud Synced
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 mt-1 text-[12px] text-[#a09080]">
+                      <span className="inline-flex items-center gap-1 text-[#ff6b1a] font-semibold">
+                        <MapPin size={12} />
+                        <span>{activeCourtName}</span>
+                      </span>
+                      <span className={fbConnected ? 'text-[#f2ede8]' : 'text-[#604838]'}>
+                        Facebook: {profile?.connectedAccounts?.facebook?.selectedPageName || profile?.connectedAccounts?.facebook?.userName || (fbConnected ? 'Linked' : 'Not Linked')}
+                      </span>
+                      <span className={ytConnected ? 'text-[#f2ede8]' : 'text-[#604838]'}>
+                        YouTube: {profile?.connectedAccounts?.youtube?.channelTitle || (ytConnected ? 'Linked' : 'Not Linked')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <Link
+                  href="/studio"
+                  style={COND_STYLE}
+                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-[5px] bg-[#e8430a] hover:bg-[#ff6b1a] text-white text-[13px] font-extrabold uppercase tracking-[1.6px] transition-colors shrink-0"
+                >
+                  <span>Enter Studio</span>
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* STUDIO CONSOLE SHOWCASE */}
+        <section id="studio-preview" className="bg-[#100d0a] border-b border-[#2a1e14] py-14 sm:py-16 lg:py-[72px]">
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-10 items-end mb-8">
+              <div>
+                <div className="inline-flex items-center gap-2.5 mb-2.5">
+                  <span className="w-[22px] h-[2px] bg-[#e8430a] inline-block" />
+                  <span
+                    style={COND_STYLE}
+                    className="text-[12px] font-extrabold uppercase tracking-[2.4px] text-[#ff6b1a]"
+                  >
+                    Studio Console
+                  </span>
+                </div>
+                <h2
+                  style={DISPLAY_STYLE}
+                  className="text-[clamp(2rem,4vw,3rem)] leading-[1] uppercase text-[#f2ede8] font-normal"
+                >
+                  Broadcast Truck Power on One Screen
+                </h2>
+              </div>
+              <p className="text-[15px] leading-[1.6] text-[#a09080] max-w-[560px] lg:justify-self-end">
+                Everything a courtside producer needs lives inside one dark-studio layout: live camera preview, dual Studio Mode transitions, audio mixer, scoreboard controller, and one-tap 10-second slow-mo replay.
+              </p>
+            </div>
+
+            <figure className="w-full rounded-[10px] overflow-hidden border border-[#3a2818] bg-[#080605] shadow-[0_26px_70px_rgba(0,0,0,0.72)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/promo-broadcast-studio.jpg"
+                alt="Hoop Culture Broadcast Studio interface overview showing 1080p live streaming, 5-dock studio console, built-in scoreboard control, and 10-second slow-mo replay"
+                className="w-full h-auto block"
+              />
+            </figure>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+              {[
+                {
+                  step: 'Step 01',
+                  title: 'Mount & Pick Your Court',
+                  copy: 'Set your iPad or Android tablet on a courtside tripod, choose Court 1 through Court 4, and line up your camera angle with built-in zoom controls.',
+                },
+                {
+                  step: 'Step 02',
+                  title: 'Connect Live Scoreboard',
+                  copy: 'Pair with Hoop Culture Scoreboard on a second tablet or phone so every point, foul, period change, and 24-second reset updates on screen live.',
+                },
+                {
+                  step: 'Step 03',
+                  title: 'Go Live & Record MP4',
+                  copy: 'Stream 1080p straight to Facebook Live, YouTube, or Custom RTMP while saving high-bitrate MP4 copies and 10-second slow-mo replays locally.',
+                },
+              ].map((card) => (
+                <article
+                  key={card.step}
+                  className="bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-5 sm:p-6 transition-colors"
+                >
+                  <span
+                    style={COND_STYLE}
+                    className="block text-[11px] font-extrabold uppercase tracking-[2.2px] text-[#e8430a] mb-1.5"
+                  >
+                    {card.step}
+                  </span>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[20px] font-extrabold uppercase tracking-[0.8px] text-[#f2ede8] mb-1.5"
+                  >
+                    {card.title}
+                  </h3>
+                  <p className="text-[14px] leading-[1.55] text-[#a09080]">{card.copy}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* MULTI-COURT TOURNAMENT SELECTOR */}
+        <section id="courts" className="bg-[#080605] border-b border-[#2a1e14] py-14 sm:py-16 lg:py-[72px]">
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-10 items-end mb-8">
+              <div>
+                <div className="inline-flex items-center gap-2.5 mb-2.5">
+                  <span className="w-[22px] h-[2px] bg-[#e8430a] inline-block" />
+                  <span
+                    style={COND_STYLE}
+                    className="text-[12px] font-extrabold uppercase tracking-[2.4px] text-[#ff6b1a]"
+                  >
+                    Multi-Court Architecture
+                  </span>
+                </div>
+                <h2
+                  style={DISPLAY_STYLE}
+                  className="text-[clamp(2rem,4vw,3rem)] leading-[1] uppercase text-[#f2ede8] font-normal"
+                >
+                  Multiple Courts. Independent Operators.
+                </h2>
+              </div>
+              <p className="text-[15px] leading-[1.6] text-[#a09080] max-w-[560px] lg:justify-self-end">
+                Running 4 games at the same time on tournament weekend? Assign each tablet to its own court profile with an isolated scoreboard feed and stream destination.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {COURTS.map((court) => {
+                const isSelected = activeCourtName === court.name;
+                return (
+                  <div
+                    key={court.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleSelectCourt(court.name)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectCourt(court.name);
+                      }
+                    }}
+                    className={`relative rounded-lg p-5 border transition-all cursor-pointer flex flex-col justify-between min-h-[168px] ${
+                      isSelected
+                        ? 'bg-[#1a1410] border-[#e8430a] shadow-[0_10px_30px_rgba(232,67,10,0.12)]'
+                        : 'bg-[#120e0b] border-[#2a1e14] hover:border-[#3a2818]'
+                    }`}
+                  >
+                    {isSelected && (
+                      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#e8430a] to-[#ff8c00] rounded-t-lg" />
+                    )}
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            isSelected ? 'bg-[#10b981]' : 'bg-[#604838]'
+                          }`}
+                        />
+                        <span
+                          style={COND_STYLE}
+                          className={`text-[10.5px] font-extrabold uppercase tracking-[1.6px] ${
+                            isSelected ? 'text-[#10b981]' : 'text-[#a09080]'
+                          }`}
+                        >
+                          {court.status}
+                        </span>
+                      </div>
+
+                      <h3
+                        style={COND_STYLE}
+                        className="text-[19px] font-extrabold uppercase tracking-[0.5px] text-[#f2ede8] leading-[1.15]"
+                      >
+                        {court.name}
+                      </h3>
+                      <p className="text-[13px] text-[#a09080] mt-1.5 leading-[1.45]">
+                        {court.detail}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-[#2a1e14] flex items-center justify-between gap-2 text-[12px]">
+                      <span
+                        style={COND_STYLE}
+                        className={`inline-flex items-center gap-1 uppercase font-bold tracking-[1.2px] ${
+                          isSelected ? 'text-[#ff6b1a]' : 'text-[#604838]'
+                        }`}
+                      >
+                        {isSelected ? (
+                          <>
+                            <Check size={13} />
+                            <span>Selected</span>
+                          </>
+                        ) : (
+                          <span>Select Court</span>
+                        )}
+                      </span>
+                      <Link
+                        href="/studio"
+                        onClick={(e) => e.stopPropagation()}
+                        style={COND_STYLE}
+                        className="uppercase font-extrabold tracking-[1.3px] text-[#ff6b1a] hover:text-white transition-colors"
+                      >
+                        Open →
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* ASYMMETRIC BENTO FEATURE GRID */}
+        <section id="features" className="bg-[#100d0a] border-b border-[#2a1e14] py-14 sm:py-16 lg:py-[72px]">
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-10 items-end mb-8">
+              <div>
+                <div className="inline-flex items-center gap-2.5 mb-2.5">
+                  <span className="w-[22px] h-[2px] bg-[#e8430a] inline-block" />
+                  <span
+                    style={COND_STYLE}
+                    className="text-[12px] font-extrabold uppercase tracking-[2.4px] text-[#ff6b1a]"
+                  >
+                    Built for Live Game Days
+                  </span>
+                </div>
+                <h2
+                  style={DISPLAY_STYLE}
+                  className="text-[clamp(2rem,4vw,3rem)] leading-[1] uppercase text-[#f2ede8] font-normal"
+                >
+                  Everything You Need Courtside
+                </h2>
+              </div>
+              <p className="text-[15px] leading-[1.6] text-[#a09080] max-w-[560px] lg:justify-self-end">
+                Replaces the heavy laptop, HDMI capture card, and tangled cables with a single tablet-first broadcast engine tuned for basketball gyms.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-12 gap-4">
+              {/* 01 */}
+              <article className="col-span-12 lg:col-span-7 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
+                      <Zap size={18} />
+                    </span>
+                    <span className="font-mono text-[12px] text-[#604838]">01</span>
+                  </div>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
+                  >
+                    No Laptop. 60 FPS GPU Video Compositor
+                  </h3>
+                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                    Eliminate heavy PCs, tethered phones, and capture cards. Your iPad or tablet handles 100% of the live canvas rendering, graphic overlays, and video encoding directly on device.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] font-mono text-[11px] text-[#fbbf24]">
+                    On-Device GPU Encoding
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    Zero Server Bandwidth
+                  </span>
+                </div>
+              </article>
+
+              {/* 02 */}
+              <article className="col-span-12 lg:col-span-5 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
+                      <Tv size={18} />
+                    </span>
+                    <span className="font-mono text-[12px] text-[#604838]">02</span>
+                  </div>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
+                  >
+                    Live Scoreboard &amp; Optical Sync
+                  </h3>
+                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                    Embedded real-time controls for scores, fouls, game clock, 24s shot clock, and wall-scoreboard camera scanning — all synced straight to your stream overlay.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href="https://scoreboard.hoopculture.ca"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] hover:border-[#e8430a] font-mono text-[11px] text-[#ff6b1a] transition-colors"
+                  >
+                    scoreboard.hoopculture.ca ↗
+                  </a>
+                </div>
+              </article>
+
+              {/* 03 */}
+              <article className="col-span-12 lg:col-span-5 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
+                      <Layers size={18} />
+                    </span>
+                    <span className="font-mono text-[12px] text-[#604838]">03</span>
+                  </div>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
+                  >
+                    5-Dock Console &amp; Dual Preview Mode
+                  </h3>
+                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                    Switch scenes, stack sponsor PNGs and tickers, mix court mics with replay audio, and cue your next scene privately in dual Preview / Program mode.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    Scenes &amp; Sources
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    48kHz Audio Mixer
+                  </span>
+                </div>
+              </article>
+
+              {/* 04 */}
+              <article className="col-span-12 lg:col-span-7 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
+                      <Radio size={18} />
+                    </span>
+                    <span className="font-mono text-[12px] text-[#604838]">04</span>
+                  </div>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
+                  >
+                    Facebook Live, YouTube &amp; Custom RTMP
+                  </h3>
+                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                    Discover your managed Facebook Pages, auto-provision reusable 1080p60 YouTube stream keys, or point to any custom RTMP/RTMPS endpoint — saved to your cloud operator profile.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-2.5 py-1 rounded border border-[#10b981]/30 bg-[#10b981]/10 font-mono text-[11px] text-[#10b981]">
+                    Facebook Live
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    YouTube Live
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    Custom RTMP
+                  </span>
+                </div>
+              </article>
+
+              {/* 05 */}
+              <article className="col-span-12 lg:col-span-6 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
+                      <HardDrive size={18} />
+                    </span>
+                    <span className="font-mono text-[12px] text-[#604838]">05</span>
+                  </div>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
+                  >
+                    10s Slow-Mo Replay &amp; Local MP4 Recording
+                  </h3>
+                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                    Trigger instant 10-second slow-motion replays right after big dunks while saving the full broadcast with overlays directly to your tablet storage in high-bitrate MP4.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] font-mono text-[11px] text-[#fbbf24]">
+                    10s Slow-Mo Buffer
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    Zero Cloud Storage Fees
+                  </span>
+                </div>
+              </article>
+
+              {/* 06 */}
+              <article className="col-span-12 lg:col-span-6 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
+                      <Users size={18} />
+                    </span>
+                    <span className="font-mono text-[12px] text-[#604838]">06</span>
+                  </div>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
+                  >
+                    Guest Greenroom &amp; Marathon Wake Lock
+                  </h3>
+                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                    Bring in remote commentators or sideline reporters through the built-in Guest Greenroom link, while screen wake lock keeps your tablet awake across full tournament days.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href="/guest"
+                    className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] hover:border-[#e8430a] font-mono text-[11px] text-[#ff6b1a] transition-colors"
+                  >
+                    /guest Greenroom →
+                  </Link>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    Always-On Display
+                  </span>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* NATIVE ANDROID APP & ECOSYSTEM STRIP */}
+        <section id="android" className="bg-[#080605] py-14 sm:py-16">
+          <div className="max-w-[1220px] mx-auto px-4 sm:px-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* Android App Card */}
+              <article className="bg-gradient-to-br from-[#16100c] to-[#120e0b] border border-[#3a2818] border-l-[3px] border-l-[#e8430a] rounded-lg p-6 flex flex-col items-start gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    style={COND_STYLE}
+                    className="text-[11px] font-extrabold uppercase tracking-[2px] text-[#ff6b1a]"
+                  >
+                    Native Android App
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#10b981]/15 border border-[#10b981]/35 font-mono text-[10px] text-[#10b981]">
+                    {APP_FULL_VERSION}
+                  </span>
+                </div>
+                <h3
+                  style={COND_STYLE}
+                  className="text-[24px] font-extrabold uppercase tracking-[0.5px] text-[#f2ede8] leading-[1.1]"
+                >
+                  Native RTMP Engine for Tablets &amp; Foldables
+                </h3>
+                <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                  Built for Samsung Fold and Android tablets needing direct on-device RTMP hardware encoding, rock-solid camera controls, and full-screen courtside stability.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <a
+                    href="/api/download/apk"
+                    style={COND_STYLE}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[5px] bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:from-[#ff6b1a] hover:to-[#ff8c00] text-white text-[13px] font-extrabold uppercase tracking-[1.5px] transition-all"
+                  >
+                    <Download size={15} />
+                    <span>Download Android App</span>
+                  </a>
+                  <a
+                    href="https://github.com/3zjay/EZLive/releases/tag/latest-apk"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[12px] text-[#a09080] hover:text-[#f2ede8] underline"
+                  >
+                    GitHub Release Mirror ↗
+                  </a>
+                  <a
+                    href="https://github.com/3zjay/EZLive/releases"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[12px] text-[#a09080] hover:text-[#f2ede8] underline"
+                  >
+                    All Releases
+                  </a>
+                </div>
+              </article>
+
+              {/* Scoreboard Ecosystem Card */}
+              <article className="bg-gradient-to-br from-[#16100c] to-[#120e0b] border border-[#3a2818] border-l-[3px] border-l-[#fbbf24] rounded-lg p-6 flex flex-col items-start gap-3">
+                <span
+                  style={COND_STYLE}
+                  className="text-[11px] font-extrabold uppercase tracking-[2px] text-[#fbbf24]"
+                >
+                  Hoop Culture Ecosystem
+                </span>
+                <h3
+                  style={COND_STYLE}
+                  className="text-[24px] font-extrabold uppercase tracking-[0.5px] text-[#f2ede8] leading-[1.1]"
+                >
+                  Pairs With Hoop Culture Scoreboard
+                </h3>
+                <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                  Have a second operator run points, fouls, and the 24-second shot clock from any phone or tablet — every update appears instantly inside your Broadcast Studio overlays.
+                </p>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <a
+                    href="https://scoreboard.hoopculture.ca"
+                    target="_blank"
+                    rel="noreferrer"
+                    style={COND_STYLE}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[5px] border border-[#3a2818] bg-[#1a1410] hover:border-[#fbbf24] text-[#f2ede8] text-[13px] font-bold uppercase tracking-[1.5px] transition-colors"
+                  >
+                    <Video size={15} />
+                    <span>Open scoreboard.hoopculture.ca ↗</span>
+                  </a>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* FOOTER */}
+      <footer className="border-t-[3px] border-[#e8430a] bg-[#0a0705] py-10 px-4 sm:px-6">
+        <div className="max-w-[1220px] mx-auto">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-7 border-b border-[#2a1e14]">
+            <div className="flex items-center gap-3.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/hoop-culture-logo2.png"
+                alt="Hoop Culture Logo"
+                className="h-10 w-auto object-contain"
+              />
+              <div>
+                <div
+                  style={COND_STYLE}
+                  className="text-[17px] font-extrabold uppercase tracking-[1.2px] text-[#f2ede8] leading-none"
+                >
+                  Hoop Culture™ Broadcast Studio
+                </div>
+                <div className="text-[12px] text-[#a09080] mt-1">
+                  Courtside Tablet Broadcast &amp; Production Engine
+                </div>
+              </div>
+            </div>
+
+            <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-[#a09080]" aria-label="Hoop Culture Ecosystem">
+              <a href="https://hoopculture.ca" target="_blank" rel="noreferrer" className="hover:text-[#f2ede8] transition-colors">
+                hoopculture.ca
+              </a>
+              <a href="https://media.hoopculture.ca" target="_blank" rel="noreferrer" className="hover:text-[#f2ede8] transition-colors">
+                media.hoopculture.ca
+              </a>
+              <a href="https://engine.hoopculture.ca" target="_blank" rel="noreferrer" className="hover:text-[#f2ede8] transition-colors">
+                engine.hoopculture.ca
+              </a>
+              <a href="https://scoreboard.hoopculture.ca" target="_blank" rel="noreferrer" className="hover:text-[#f2ede8] transition-colors">
+                scoreboard.hoopculture.ca
+              </a>
+              <Link href="/studio" className="text-[#ff6b1a] font-semibold hover:text-white transition-colors">
+                Studio Console →
+              </Link>
+            </nav>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-5 text-[12px] text-[#604838]">
+            <span>© 2026 Hoop Culture™. All rights reserved.</span>
+            <span>
+              1080p60 Tablet Broadcast · Multi-Court Sync ·{' '}
+              {user ? (
+                <Link href="/studio" className="text-[#a09080] hover:text-[#f2ede8] underline">
+                  Open Studio
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsAuthModalOpen(true)}
+                  className="text-[#a09080] hover:text-[#f2ede8] underline cursor-pointer"
+                >
+                  Operator Login
+                </button>
+              )}
+            </span>
           </div>
         </div>
       </footer>
 
-      {/* Auth Modal */}
+      {/* OPERATOR AUTH MODAL */}
       {isAuthModalOpen && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-[#140f0c] border border-[#3a2818] rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
+          <div className="relative bg-[#120e0b] border border-[#3a2818] rounded-[10px] max-w-sm w-full p-6 text-center shadow-2xl overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#e8430a] via-[#ff6b1a] to-[#ff8c00]" />
+
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/hoop-culture-logo2.png"
               alt="Hoop Culture"
-              className="h-14 w-auto object-contain mx-auto mb-3 drop-shadow-lg"
+              className="h-14 w-auto object-contain mx-auto mb-3"
             />
-            <h3 className="text-lg font-black text-[#f2ede8] uppercase tracking-wide">
+            <h3
+              style={DISPLAY_STYLE}
+              className="text-[24px] text-[#f2ede8] uppercase tracking-[0.6px] leading-none"
+            >
               Operator Sign In
             </h3>
-            <div className="text-[11px] font-bold text-[#ff6b1a] uppercase tracking-wider mb-3">
-              Hoop Culture Ecosystem
+            <div
+              style={COND_STYLE}
+              className="text-[11px] font-extrabold text-[#ff6b1a] uppercase tracking-[2px] mt-1.5 mb-4"
+            >
+              Hoop Culture Broadcast Studio
             </div>
 
-            {/* Error Banner */}
             {authError && (
-              <div className="p-3 bg-red-950/70 border border-red-500/50 rounded-xl text-left text-xs text-red-200 mb-4">
+              <div className="p-3 bg-[#e53935]/15 border border-[#e53935]/45 rounded-[5px] text-left text-xs text-red-200 mb-4">
                 <p className="font-semibold">{authError}</p>
               </div>
             )}
 
             <div className="space-y-2.5">
               <button
+                type="button"
                 onClick={async () => {
                   try {
                     const u = await signInGoogle();
@@ -480,13 +1056,13 @@ export default function LandingPage() {
                       setIsAuthModalOpen(false);
                       window.location.href = '/studio';
                     }
-                  } catch (e) {
+                  } catch {
                     // handled by authError
                   }
                 }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white text-slate-900 rounded-xl font-bold text-xs hover:bg-slate-100 transition shadow"
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-white text-slate-900 rounded-[5px] font-bold text-xs hover:bg-slate-100 transition cursor-pointer"
               >
-                <svg className="w-4 h-4" viewBox="0 0 24 24">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
                   <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                   <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                   <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
@@ -496,6 +1072,7 @@ export default function LandingPage() {
               </button>
 
               <button
+                type="button"
                 onClick={async () => {
                   try {
                     const u = await signInFacebook();
@@ -503,13 +1080,13 @@ export default function LandingPage() {
                       setIsAuthModalOpen(false);
                       window.location.href = '/studio';
                     }
-                  } catch (e) {
+                  } catch {
                     // handled by authError
                   }
                 }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#1877F2] text-white rounded-xl font-bold text-xs hover:bg-[#166fe5] transition shadow"
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#1877F2] text-white rounded-[5px] font-bold text-xs hover:bg-[#166fe5] transition cursor-pointer"
               >
-                <svg className="w-4 h-4 fill-white" viewBox="0 0 24 24">
+                <svg className="w-4 h-4 fill-white" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
                 </svg>
                 <span>Continue with Facebook</span>
@@ -517,12 +1094,16 @@ export default function LandingPage() {
             </div>
 
             <div className="flex items-center my-4">
-              <div className="flex-1 border-b border-[#2a1e14]"></div>
-              <span className="px-3 text-[10px] uppercase font-bold text-slate-500 tracking-wider">or league credentials</span>
-              <div className="flex-1 border-b border-[#2a1e14]"></div>
+              <div className="flex-1 border-b border-[#2a1e14]" />
+              <span
+                style={COND_STYLE}
+                className="px-3 text-[10px] uppercase font-bold text-[#604838] tracking-[1.6px]"
+              >
+                or league credentials
+              </span>
+              <div className="flex-1 border-b border-[#2a1e14]" />
             </div>
 
-            {/* League Email & Password Login */}
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -533,8 +1114,8 @@ export default function LandingPage() {
                     setIsAuthModalOpen(false);
                     window.location.href = '/studio';
                   }
-                } catch (err) {
-                  // error handled by authError
+                } catch {
+                  // handled by authError
                 } finally {
                   setIsSubmitting(false);
                 }
@@ -542,7 +1123,10 @@ export default function LandingPage() {
               className="space-y-3 text-left"
             >
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1 uppercase tracking-wide">
+                <label
+                  style={COND_STYLE}
+                  className="block text-[11px] font-bold text-[#a09080] mb-1 uppercase tracking-[1.4px]"
+                >
                   League Email
                 </label>
                 <input
@@ -550,13 +1134,16 @@ export default function LandingPage() {
                   required
                   value={leagueEmail}
                   onChange={(e) => setLeagueEmail(e.target.value)}
-                  placeholder="admin@hoopculture.ca"
-                  className="w-full bg-black/60 border border-[#3a2818] rounded-xl px-3 py-2 text-xs text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
+                  placeholder="operator@hoopculture.ca"
+                  className="w-full bg-[#080605] border border-[#3a2818] rounded-[5px] px-3 py-2 text-xs text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1 uppercase tracking-wide">
+                <label
+                  style={COND_STYLE}
+                  className="block text-[11px] font-bold text-[#a09080] mb-1 uppercase tracking-[1.4px]"
+                >
                   Password
                 </label>
                 <input
@@ -565,25 +1152,27 @@ export default function LandingPage() {
                   value={leaguePassword}
                   onChange={(e) => setLeaguePassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full bg-black/60 border border-[#3a2818] rounded-xl px-3 py-2 text-xs text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
+                  className="w-full bg-[#080605] border border-[#3a2818] rounded-[5px] px-3 py-2 text-xs text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={isSubmitting || !leagueEmail || !leaguePassword}
-                className="w-full py-2.5 px-4 bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:from-[#ff6b1a] hover:to-[#ff8c00] disabled:opacity-40 text-white rounded-xl font-black text-xs uppercase tracking-wide transition shadow"
+                style={COND_STYLE}
+                className="w-full py-2.5 px-4 bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:from-[#ff6b1a] hover:to-[#ff8c00] disabled:opacity-40 text-white rounded-[5px] font-extrabold text-[13px] uppercase tracking-[1.6px] transition-all cursor-pointer"
               >
                 {isSubmitting ? 'Signing In...' : 'Sign In to Studio'}
               </button>
             </form>
 
             <button
+              type="button"
               onClick={() => {
                 clearAuthError();
                 setIsAuthModalOpen(false);
               }}
-              className="mt-4 text-xs text-slate-400 hover:text-white"
+              className="mt-4 text-xs text-[#a09080] hover:text-[#f2ede8] cursor-pointer"
             >
               Cancel
             </button>
