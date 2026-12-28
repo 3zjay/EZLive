@@ -57,6 +57,11 @@ interface PreviewStageProps {
   proCameraSettings?: ProCameraSettings;
   onUpdateProCamera?: (partial: Partial<ProCameraSettings>) => void;
   onSelectCameraResolution?: (preset: '720p30' | '1080p30' | '1080p60') => void;
+  // Optional phone-only overrides (Tablet/Fold/Desktop leave these unset)
+  hideStageHeader?: boolean;
+  compactPhonePortrait?: boolean;
+  externalProCamOpen?: boolean;
+  onExternalProCamToggle?: (open: boolean) => void;
 }
 
 const PreviewStageComponent: React.FC<PreviewStageProps> = ({
@@ -83,12 +88,21 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
   proCameraSettings,
   onUpdateProCamera,
   onSelectCameraResolution,
+  hideStageHeader = false,
+  compactPhonePortrait = false,
+  externalProCamOpen,
+  onExternalProCamToggle,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageBoxRef = useRef<HTMLDivElement>(null);
   const [showGrid, setShowGrid] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showProCamDrawer, setShowProCamDrawer] = useState(false);
+  const [internalProCamOpen, setInternalProCamOpen] = useState(false);
+  const showProCamDrawer = externalProCamOpen !== undefined ? externalProCamOpen : internalProCamOpen;
+  const setShowProCamDrawer = (next: boolean) => {
+    if (onExternalProCamToggle) onExternalProCamToggle(next);
+    else setInternalProCamOpen(next);
+  };
   const [isConnectingCam, setIsConnectingCam] = useState(false);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef<number>(1);
@@ -295,10 +309,15 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative flex-1 w-full h-full min-h-0 min-w-0 bg-black flex flex-col overflow-hidden select-none p-1 sm:p-2 gap-1.5"
+      className={`relative w-full bg-black flex flex-col overflow-hidden select-none ${
+        compactPhonePortrait
+          ? 'shrink-0 p-0 gap-0'
+          : 'flex-1 h-full min-h-0 min-w-0 p-1 sm:p-2 gap-1.5'
+      }`}
       onClick={() => onSelectSource(null)}
     >
       {/* Dedicated Stage Control Header Bar Above Canvas (0% Watermark Overlap) */}
+      {!hideStageHeader && (
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full shrink-0 bg-[#0d0907] border border-[#2a1e14] rounded-lg px-2 py-1 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar z-30"
@@ -423,13 +442,16 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
           </button>
         </div>
       </div>
+      )}
 
       {/* Centered 16:9 Stage Viewport Wrapper */}
-      <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+      <div className={compactPhonePortrait ? 'w-full flex items-center justify-center overflow-hidden' : 'flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden'}>
       {/* 16:9 Stage Viewport Container — Responsive for Phone, iPad & Desktop */}
       <div
         ref={stageBoxRef}
-        className="relative aspect-video w-full max-w-full max-h-full flex items-center justify-center bg-slate-950 shadow-2xl touch-none rounded-lg overflow-hidden border border-[#2a1e14]"
+        className={`relative aspect-video w-full max-w-full max-h-full flex items-center justify-center bg-slate-950 shadow-2xl touch-none overflow-hidden ${
+          compactPhonePortrait ? 'rounded-none border-b border-[#2a1e14]' : 'rounded-lg border border-[#2a1e14]'
+        }`}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onTouchStart={handleTouchStart}
@@ -615,7 +637,7 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
         {showProCamDrawer && proCameraSettings && onUpdateProCamera && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute top-2 right-2 sm:right-3 z-40 w-80 sm:w-96 max-h-[88%] overflow-y-auto bg-[#0e0a08]/95 border border-[#3a2818] rounded-2xl p-3.5 text-slate-100 shadow-2xl space-y-3"
+            className="fixed inset-x-2 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-50 max-h-[62dvh] sm:inset-x-auto sm:bottom-auto sm:absolute sm:top-2 sm:right-3 sm:z-40 sm:w-96 sm:max-h-[88%] overflow-y-auto bg-[#0e0a08]/95 border border-[#3a2818] rounded-2xl p-3.5 text-slate-100 shadow-2xl space-y-3"
           >
             <div className="flex items-center justify-between border-b border-[#2a1e14] pb-2">
               <div className="flex items-center gap-2">

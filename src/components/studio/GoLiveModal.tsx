@@ -595,8 +595,8 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-50 select-none">
-      <div className="bg-[#0f141f] border border-slate-800 rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+    <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 select-none">
+      <div className="bg-[#0f141f] border border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-xs">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 bg-[#090d16] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -1342,7 +1342,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
         </div>
 
         {/* Modal Footer / Action Button */}
-        <div className="px-5 py-3.5 border-t border-slate-800 bg-[#090d16] flex items-center justify-between gap-3">
+        <div className="px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5 sm:pb-3.5 border-t border-slate-800 bg-[#090d16] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}

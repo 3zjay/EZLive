@@ -27,6 +27,16 @@ import { SourcePropertiesModal } from '@/components/studio/SourcePropertiesModal
 import { GuestInviteModal } from '@/components/streamlabs/GuestInviteModal';
 import { GoLiveModal } from '@/components/studio/GoLiveModal';
 import { ObsBottomDocks } from '@/components/studio/ObsBottomDocks';
+import {
+  PhoneTopBar,
+  PhonePortraitCameraStrip,
+  PhonePortraitBottomTabs,
+  PhoneLandscapeRightRail,
+  PhoneHudRestorePill,
+  PhoneMorePanel,
+  PhoneStudioTab,
+} from '@/components/studio/PhoneStudioChrome';
+import { useDeviceLayout } from '@/hooks/useDeviceLayout';
 import { StreamBandwidthPreset, TransitionType } from '@/types/broadcast';
 import { useAuth } from '@/context/AuthContext';
 import { LogIn, User as UserIcon, Shield, MapPin, ChevronDown, Zap, ArrowRight } from 'lucide-react';
@@ -647,6 +657,14 @@ export default function StudioPage() {
   const [isObsDockCollapsed, setIsObsDockCollapsed] = useState(false);
   const [isCourtDropdownOpen, setIsCourtDropdownOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+
+  // Phone-only responsive layout (Tablet, iPad, Unfolded Fold & Desktop stay 'tablet-desktop')
+  const { isPhone, isPhonePortrait, isPhoneLandscape } = useDeviceLayout();
+  const [phoneActiveTab, setPhoneActiveTab] = useState<PhoneStudioTab>('scoreboard');
+  const [isPhoneSheetOpen, setIsPhoneSheetOpen] = useState(false);
+  const [isPhoneHudHidden, setIsPhoneHudHidden] = useState(false);
+  const [dismissedRotateTip, setDismissedRotateTip] = useState(false);
+  const [proCamOpen, setProCamOpen] = useState(false);
 
   // Auto-open right sidebar on tablet landscape & desktop monitors (>= 1024px); keep closed on phones for full camera view
   useEffect(() => {
@@ -2228,8 +2246,51 @@ export default function StudioPage() {
       </div>
     );
   }
+  const handleCycleZoom = useCallback(() => {
+    const steps = [1, 2, 3, 5];
+    setProCameraSettings((prev) => {
+      const current = prev.zoom || 1;
+      const next = steps.find((z) => z > current + 0.25) ?? 1;
+      return { ...prev, zoom: next, ...(next === 1 ? { panX: 0, panY: 0 } : {}) };
+    });
+  }, []);
+
+  const renderScenePills = (compact = false) => (
+    <div className={`flex items-center gap-1.5 overflow-x-auto no-scrollbar ${compact ? 'px-2 py-1' : 'px-2 sm:px-3 py-1'}`}>
+      {scenes.map((sc) => {
+        const isActive = sc.id === activeSceneId;
+        let shortName = sc.name;
+        if (sc.name.includes('Stadium') || sc.name.includes('Scripps') || sc.id.includes('scripps')) shortName = '🏟️ Stadium Pill';
+        else if (sc.name.includes('Scorebug 2') || sc.id.includes('nba2')) shortName = '🏀 Scorebug 2';
+        else if (sc.name.includes('Lower Third')) shortName = 'Lower Third';
+        else if (sc.name.includes('Classic')) shortName = 'Classic NBA';
+        else if (sc.name.includes('NBC')) shortName = 'NBC Pro';
+        else if (sc.name.includes('Court') || sc.name.includes('Camera')) shortName = 'Court Only';
+        else if (sc.name.includes('—')) shortName = sc.name.split('—')[1].trim().replace(/Overlay/gi, '').trim();
+        return (
+          <button
+            key={sc.id}
+            type="button"
+            onClick={() => handleSelectScene(sc.id)}
+            className={`${compact ? 'min-h-[34px] px-2.5 text-[11px]' : 'px-2.5 py-1 text-[11px] sm:text-xs'} rounded-lg font-bold whitespace-nowrap transition flex items-center gap-1 shrink-0 ${
+              isActive
+                ? 'bg-[#e8430a] text-white shadow-sm ring-1 ring-[#ff6b1a]'
+                : 'bg-[#140f0c] text-slate-300 hover:text-white hover:bg-[#1f1712] border border-[#2a1e14]'
+            }`}
+          >
+            {isActive && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+            <span>{shortName}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const sidebarControlledTab: 'chat' | 'ticker' | 'brand' | 'obs' | 'scoreboard' | 'mixer' =
+    phoneActiveTab === 'more' ? 'scoreboard' : phoneActiveTab;
+
   return (
-    <div className="fixed inset-0 flex flex-col bg-[#080605] overflow-hidden font-sans select-none text-[#f2ede8] z-10">
+    <div className="fixed inset-0 h-[100dvh] w-full flex flex-col bg-[#080605] overflow-hidden font-sans select-none text-[#f2ede8] z-10">
       {/* Hidden Source Elements */}
       <video
         ref={videoRef}
@@ -2246,52 +2307,84 @@ export default function StudioPage() {
         style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
       />
 
-      {/* Streamlabs Top Header Bar */}
-      <StreamlabsTopBar
-        hasCamera={hasCamera}
-        hasAudio={hasAudio}
-        micMuted={micMuted}
-        onToggleMicMute={handleToggleMicMute}
-        audioLevel={audioLevel}
-        recordingState={recordingState}
-        isStreaming={isStreaming}
-        isScreenSharing={isScreenSharing}
-        fps={fps}
-        destinations={destinations}
-        relayStats={relayStats}
-        destinationsSummary={streamDestinationsSummary}
-        onToggleRecording={handleToggleRecording}
-        onDownloadRecording={handleDownloadRecording}
-        onToggleStreaming={handleToggleStreaming}
-        onToggleScreenShare={handleToggleScreenShare}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
-        onOpenGuestInvite={() => setIsGuestInviteOpen(true)}
-        facingMode={facingMode}
-        onFlipCamera={handleFlipCamera}
-        isSidebarOpen={isSidebarOpen}
-        onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
-        scoreboardSyncUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
-        isScoreboardConnected={scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual'}
-        user={user}
-        profile={profile}
-        onOpenAuthModal={() => setIsAuthModalOpen(true)}
-        onSignOut={() => signOut()}
-        assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
-        onUpdateAssignedCourt={updateAssignedCourt}
-        courtOptions={COURT_OPTIONS}
-        isStudioMode={isStudioMode}
-        onToggleStudioMode={() => setIsStudioMode(!isStudioMode)}
-        bottomPanelMode={bottomPanelMode}
-        onToggleBottomPanelMode={() => setBottomPanelMode(bottomPanelMode === 'obs' ? 'streamlabs' : 'obs')}
-        onTriggerInstantReplay={handleTriggerInstantReplay}
-      />
+      {/* Top Header Bar: Phone Slim Bar vs Tablet/Fold/Desktop Streamlabs Top Bar */}
+      {isPhone ? (
+        (!isPhoneLandscape || !isPhoneHudHidden) && (
+          <PhoneTopBar
+            compact={isPhoneLandscape}
+            fps={fps}
+            isStreaming={isStreaming}
+            isScoreboardConnected={scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual'}
+            scoreboardSyncUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
+            micMuted={micMuted}
+            audioLevel={audioLevel}
+            recordingState={recordingState}
+            relayStats={relayStats}
+            onToggleMicMute={handleToggleMicMute}
+            onToggleRecording={handleToggleRecording}
+            onToggleStreaming={handleToggleStreaming}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            isHudHidden={isPhoneHudHidden}
+            onToggleHudHidden={isPhoneLandscape ? () => setIsPhoneHudHidden((v) => !v) : undefined}
+          />
+        )
+      ) : (
+        <StreamlabsTopBar
+          hasCamera={hasCamera}
+          hasAudio={hasAudio}
+          micMuted={micMuted}
+          onToggleMicMute={handleToggleMicMute}
+          audioLevel={audioLevel}
+          recordingState={recordingState}
+          isStreaming={isStreaming}
+          isScreenSharing={isScreenSharing}
+          fps={fps}
+          destinations={destinations}
+          relayStats={relayStats}
+          destinationsSummary={streamDestinationsSummary}
+          onToggleRecording={handleToggleRecording}
+          onDownloadRecording={handleDownloadRecording}
+          onToggleStreaming={handleToggleStreaming}
+          onToggleScreenShare={handleToggleScreenShare}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
+          onOpenGuestInvite={() => setIsGuestInviteOpen(true)}
+          facingMode={facingMode}
+          onFlipCamera={handleFlipCamera}
+          isSidebarOpen={isSidebarOpen}
+          onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+          scoreboardSyncUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
+          isScoreboardConnected={scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual'}
+          user={user}
+          profile={profile}
+          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+          onSignOut={() => signOut()}
+          assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
+          onUpdateAssignedCourt={updateAssignedCourt}
+          courtOptions={COURT_OPTIONS}
+          isStudioMode={isStudioMode}
+          onToggleStudioMode={() => setIsStudioMode(!isStudioMode)}
+          bottomPanelMode={bottomPanelMode}
+          onToggleBottomPanelMode={() => setBottomPanelMode(bottomPanelMode === 'obs' ? 'streamlabs' : 'obs')}
+          onTriggerInstantReplay={handleTriggerInstantReplay}
+        />
+      )}
 
-      {/* Main Studio Middle Zone: Program Preview Stage + Streamlabs Right Sidebar */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
-        {/* Main 16:9 Broadcast Stage Canvas with Bounding Box & Interactive Layers (or Dual Studio Mode) */}
-        <div className="flex-1 min-h-0 min-w-0 relative flex items-center justify-center bg-black overflow-hidden">
-          {isStudioMode ? (
+      {/* Main Studio Middle Zone: Preview Stage stays mounted in exact same tree position across all 3 modes */}
+      <div
+        className={`flex-1 min-h-0 flex overflow-hidden relative ${
+          isPhonePortrait ? 'flex-col' : isPhoneLandscape ? 'flex-row' : 'flex-col lg:flex-row'
+        }`}
+      >
+        {/* Main 16:9 Broadcast Stage Column */}
+        <div
+          className={
+            isPhonePortrait
+              ? 'w-full shrink-0 flex flex-col bg-black'
+              : 'flex-1 min-h-0 min-w-0 relative flex flex-col items-center justify-center bg-black overflow-hidden'
+          }
+        >
+          {isStudioMode && !isPhone ? (
             <div className="w-full h-full grid grid-cols-1 lg:grid-cols-11 gap-2 p-2 sm:p-3 items-center bg-[#090705] overflow-y-auto">
               {/* Left: PREVIEW Scene Inspector */}
               <div className="lg:col-span-5 flex flex-col bg-[#120d0a] border border-emerald-500/40 rounded-xl overflow-hidden shadow-xl h-full max-h-[45vh] lg:max-h-[65vh]">
@@ -2399,12 +2492,235 @@ export default function StudioPage() {
               proCameraSettings={proCameraSettings}
               onUpdateProCamera={handleUpdateProCamera}
               onSelectCameraResolution={handleSelectCameraResolutionStage}
+              hideStageHeader={isPhone}
+              compactPhonePortrait={isPhonePortrait}
+              externalProCamOpen={isPhone ? proCamOpen : undefined}
+              onExternalProCamToggle={isPhone ? setProCamOpen : undefined}
             />
+          )}
+
+          {/* Phone Portrait Camera Strip + Scene Pills directly below 16:9 canvas */}
+          {isPhonePortrait && (
+            <>
+              <PhonePortraitCameraStrip
+                hasCamera={hasCamera}
+                zoom={proCameraSettings.zoom}
+                proCamOpen={proCamOpen}
+                showRotateTip={!dismissedRotateTip}
+                onDismissRotateTip={() => setDismissedRotateTip(true)}
+                onSetZoom={(z) => handleUpdateProCamera({ zoom: z, ...(z === 1 ? { panX: 0, panY: 0 } : {}) })}
+                onToggleProCam={() => setProCamOpen((v) => !v)}
+                onFlipCamera={handleFlipCamera}
+                onTriggerInstantReplay={handleTriggerInstantReplay}
+                onToggleFullscreen={() => {
+                  if (typeof document !== 'undefined') {
+                    if (!document.fullscreenElement) {
+                      document.documentElement.requestFullscreen?.().catch(() => {});
+                    } else {
+                      document.exitFullscreen?.().catch(() => {});
+                    }
+                  }
+                }}
+              />
+              <div className="w-full shrink-0 bg-[#0b0806] border-b border-[#2a1e14]">
+                {renderScenePills(true)}
+              </div>
+            </>
+          )}
+
+          {/* Phone Landscape compact Scene Pills along bottom edge of viewfinder */}
+          {isPhoneLandscape && !isPhoneHudHidden && (
+            <div className="w-full shrink-0 bg-[#080605]/95 border-t border-[#2a1e14] pl-[env(safe-area-inset-left)] pb-[env(safe-area-inset-bottom)]">
+              {renderScenePills(true)}
+            </div>
           )}
         </div>
 
-        {/* Streamlabs Toolset Sidebar (iPad Landscape & Desktop Side Panel or Mobile Slide-Over Drawer) */}
-        {isSidebarOpen && (
+        {/* PHONE PORTRAIT: Docked Lower Control Panel (zero camera occlusion) */}
+        {isPhonePortrait && (
+          <div className="flex-1 min-h-0 flex flex-col bg-[#100d0a] overflow-hidden">
+            {phoneActiveTab === 'more' ? (
+              <PhoneMorePanel
+                user={user}
+                profile={profile}
+                assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
+                courtOptions={COURT_OPTIONS}
+                destinations={destinations}
+                scoreboardSyncUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
+                recordingState={recordingState}
+                onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                onSignOut={() => signOut()}
+                onUpdateAssignedCourt={updateAssignedCourt}
+                onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+                onOpenTab={setPhoneActiveTab}
+                onDownloadRecording={handleDownloadRecording}
+                onTriggerInstantReplay={handleTriggerInstantReplay}
+              />
+            ) : (
+              <SidebarTabs
+                chatMessages={chatMessages}
+                highlightedChat={highlightedChat}
+                onHighlightChat={setHighlightedChat}
+                onSendChatMessage={handleSendChatMessage}
+                tickerConfig={tickerConfig}
+                onUpdateTicker={setTickerConfig}
+                activeBanner={activeBanner}
+                onToggleBanner={setActiveBanner}
+                brandKit={brandKit}
+                onUpdateBrandKit={handleUpdateBrandKit}
+                scenes={scenes}
+                activeSceneId={targetEditingSceneId}
+                selectedSourceId={selectedSourceId}
+                onSelectScene={handleSelectScene}
+                onAddScene={handleAddScene}
+                onDeleteScene={handleDeleteScene}
+                onSelectSource={setSelectedSourceId}
+                onAddSource={handleAddSource}
+                onDeleteSource={handleDeleteSource}
+                onToggleSourceVisibility={handleToggleSourceVisibility}
+                onToggleSourceLock={handleToggleSourceLock}
+                onMoveSourceOrder={handleMoveSourceOrder}
+                onOpenSourceProperties={handleOpenSourceProperties}
+                scoreboard={scoreboard}
+                onChangeScoreboard={handleScoreboardChange}
+                sessionUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
+                onTriggerInstantReplay={handleTriggerInstantReplay}
+                micVolume={micVolume}
+                micMuted={micMuted}
+                onChangeMicVolume={setMicVolume}
+                onToggleMicMute={handleToggleMicMute}
+                controlledTab={sidebarControlledTab}
+                onTabChange={(t) => setPhoneActiveTab(t)}
+                hideTabBar
+              />
+            )}
+          </div>
+        )}
+
+        {/* PHONE LANDSCAPE: Right Thumb Rail */}
+        {isPhoneLandscape && !isPhoneHudHidden && (
+          <PhoneLandscapeRightRail
+            hasCamera={hasCamera}
+            isStreaming={isStreaming}
+            micMuted={micMuted}
+            zoom={proCameraSettings.zoom}
+            recordingState={recordingState}
+            isSheetOpen={isPhoneSheetOpen}
+            onToggleStreaming={handleToggleStreaming}
+            onToggleRecording={handleToggleRecording}
+            onCycleZoom={handleCycleZoom}
+            onFlipCamera={handleFlipCamera}
+            onToggleMicMute={handleToggleMicMute}
+            onToggleSheet={() => setIsPhoneSheetOpen((v) => !v)}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+          />
+        )}
+
+        {/* PHONE LANDSCAPE: Slide-Over Tools Sheet (does not disrupt live viewfinder) */}
+        {isPhoneLandscape && isPhoneSheetOpen && (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div
+              className="flex-1 bg-black/50"
+              onClick={() => setIsPhoneSheetOpen(false)}
+            />
+            <div className="w-[360px] max-w-[82vw] h-full bg-[#100d0a] border-l border-[#3a2818] shadow-2xl flex flex-col pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
+              <div className="flex items-center justify-between gap-1 px-1.5 py-1 bg-[#080605] border-b border-[#2a1e14] overflow-x-auto no-scrollbar shrink-0">
+                {(
+                  [
+                    { id: 'scoreboard', label: 'Scores' },
+                    { id: 'obs', label: 'OBS' },
+                    { id: 'brand', label: 'Brand' },
+                    { id: 'mixer', label: 'Audio' },
+                    { id: 'more', label: 'More' },
+                  ] as { id: PhoneStudioTab; label: string }[]
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setPhoneActiveTab(t.id)}
+                    className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition ${
+                      phoneActiveTab === t.id
+                        ? 'bg-[#e8430a] text-white'
+                        : 'text-slate-300 bg-[#140f0c]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setIsPhoneSheetOpen(false)}
+                  className="min-w-[34px] min-h-[34px] rounded-lg text-slate-400 hover:text-white flex items-center justify-center shrink-0"
+                  aria-label="Close tools sheet"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                {phoneActiveTab === 'more' ? (
+                  <PhoneMorePanel
+                    user={user}
+                    profile={profile}
+                    assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
+                    courtOptions={COURT_OPTIONS}
+                    destinations={destinations}
+                    scoreboardSyncUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
+                    recordingState={recordingState}
+                    onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                    onSignOut={() => signOut()}
+                    onUpdateAssignedCourt={updateAssignedCourt}
+                    onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
+                    onOpenSettings={() => setIsSettingsOpen(true)}
+                    onOpenTab={setPhoneActiveTab}
+                    onDownloadRecording={handleDownloadRecording}
+                    onTriggerInstantReplay={handleTriggerInstantReplay}
+                  />
+                ) : (
+                  <SidebarTabs
+                    chatMessages={chatMessages}
+                    highlightedChat={highlightedChat}
+                    onHighlightChat={setHighlightedChat}
+                    onSendChatMessage={handleSendChatMessage}
+                    tickerConfig={tickerConfig}
+                    onUpdateTicker={setTickerConfig}
+                    activeBanner={activeBanner}
+                    onToggleBanner={setActiveBanner}
+                    brandKit={brandKit}
+                    onUpdateBrandKit={handleUpdateBrandKit}
+                    scenes={scenes}
+                    activeSceneId={targetEditingSceneId}
+                    selectedSourceId={selectedSourceId}
+                    onSelectScene={handleSelectScene}
+                    onAddScene={handleAddScene}
+                    onDeleteScene={handleDeleteScene}
+                    onSelectSource={setSelectedSourceId}
+                    onAddSource={handleAddSource}
+                    onDeleteSource={handleDeleteSource}
+                    onToggleSourceVisibility={handleToggleSourceVisibility}
+                    onToggleSourceLock={handleToggleSourceLock}
+                    onMoveSourceOrder={handleMoveSourceOrder}
+                    onOpenSourceProperties={handleOpenSourceProperties}
+                    scoreboard={scoreboard}
+                    onChangeScoreboard={handleScoreboardChange}
+                    sessionUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
+                    onTriggerInstantReplay={handleTriggerInstantReplay}
+                    micVolume={micVolume}
+                    micMuted={micMuted}
+                    onChangeMicVolume={setMicVolume}
+                    onToggleMicMute={handleToggleMicMute}
+                    controlledTab={sidebarControlledTab}
+                    onTabChange={(t) => setPhoneActiveTab(t)}
+                    hideTabBar
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TABLET / FOLD / DESKTOP: Exact Unchanged Streamlabs Toolset Sidebar */}
+        {!isPhone && isSidebarOpen && (
           <div className="fixed top-12 bottom-0 right-0 z-40 lg:relative lg:inset-auto w-80 sm:w-96 lg:w-[360px] xl:w-[400px] h-full shadow-2xl flex">
             {/* Mobile Backdrop click to close */}
             <div
@@ -2454,114 +2770,109 @@ export default function StudioPage() {
         )}
       </div>
 
-      {/* Streamlabs Dedicated Scenes Toolbar (Below Stage, 0% Video Occlusion) */}
-      <div className="bg-[#0e0a08] border-t border-[#2a1e14] px-2 sm:px-3 py-1 flex items-center justify-between text-xs select-none shrink-0 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1">
-            <span>SCENES</span>
-          </span>
-          <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar">
-            {scenes.map((sc) => {
-              const isActive = sc.id === activeSceneId;
-              let shortName = sc.name;
-              if (sc.name.includes('Stadium') || sc.name.includes('Scripps') || sc.id.includes('scripps')) shortName = '🏟️ Stadium Pill';
-              else if (sc.name.includes('Scorebug 2') || sc.id.includes('nba2')) shortName = '🏀 Scorebug 2';
-              else if (sc.name.includes('Lower Third')) shortName = 'Lower Third';
-              else if (sc.name.includes('Classic')) shortName = 'Classic NBA';
-              else if (sc.name.includes('NBC')) shortName = 'NBC Pro';
-              else if (sc.name.includes('Court') || sc.name.includes('Camera')) shortName = 'Court Only';
-              else if (sc.name.includes('—')) shortName = sc.name.split('—')[1].trim().replace(/Overlay/gi, '').trim();
-              return (
-                <button
-                  key={sc.id}
-                  onClick={() => handleSelectScene(sc.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition flex items-center gap-1 ${
-                    isActive
-                      ? 'bg-[#e8430a] text-white shadow-sm ring-1 ring-[#ff6b1a]'
-                      : 'bg-[#140f0c] text-slate-300 hover:text-white hover:bg-[#1f1712] border border-[#2a1e14]'
-                  }`}
-                >
-                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-                  <span>{shortName}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {/* Phone Landscape Clean Viewfinder Floating Restore Pill */}
+      {isPhoneLandscape && isPhoneHudHidden && (
+        <PhoneHudRestorePill
+          isStreaming={isStreaming}
+          onShowHud={() => setIsPhoneHudHidden(false)}
+        />
+      )}
 
-        {/* Live Broadcast Facebook Link when streaming */}
-        {isStreaming && (
-          <div className="flex items-center gap-2 pl-2 shrink-0">
-            <span className="flex items-center gap-1 text-rose-400 font-bold text-[10px] sm:text-[11px] animate-pulse">
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-              <span>LIVE</span>
-            </span>
-            {settings.fbSettings?.permalinkUrl && (
-              <a
-                href={settings.fbSettings.permalinkUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="px-2 py-0.5 bg-[#1877f2] hover:bg-[#166fe5] text-white rounded-lg text-[10px] font-bold shadow transition flex items-center gap-1"
-              >
-                <span>View ↗</span>
-              </a>
+      {/* Phone Portrait Fixed Bottom Tab Bar */}
+      {isPhonePortrait && (
+        <PhonePortraitBottomTabs
+          activeTab={phoneActiveTab}
+          onSelectTab={setPhoneActiveTab}
+        />
+      )}
+
+      {/* TABLET / FOLD / DESKTOP: Exact Unchanged Scenes Toolbar & Bottom Docks */}
+      {!isPhone && (
+        <>
+          {/* Streamlabs Dedicated Scenes Toolbar (Below Stage, 0% Video Occlusion) */}
+          <div className="bg-[#0e0a08] border-t border-[#2a1e14] px-2 sm:px-3 py-1 flex items-center justify-between text-xs select-none shrink-0 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                <span>SCENES</span>
+              </span>
+              {renderScenePills(false)}
+            </div>
+
+            {/* Live Broadcast Facebook Link when streaming */}
+            {isStreaming && (
+              <div className="flex items-center gap-2 pl-2 shrink-0">
+                <span className="flex items-center gap-1 text-rose-400 font-bold text-[10px] sm:text-[11px] animate-pulse">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span>LIVE</span>
+                </span>
+                {settings.fbSettings?.permalinkUrl && (
+                  <a
+                    href={settings.fbSettings.permalinkUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2 py-0.5 bg-[#1877f2] hover:bg-[#166fe5] text-white rounded-lg text-[10px] font-bold shadow transition flex items-center gap-1"
+                  >
+                    <span>View ↗</span>
+                  </a>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
 
-      {/* Bottom Dock Area: Switchable between OBS Classic 5-Dock Panel and Streamlabs Backstage Strip */}
-      {bottomPanelMode === 'obs' ? (
-        <ObsBottomDocks
-          scenes={scenes}
-          activeSceneId={activeSceneId}
-          previewSceneId={previewSceneId}
-          isStudioMode={isStudioMode}
-          selectedSourceId={selectedSourceId}
-          onSelectScene={handleSelectScene}
-          onAddScene={handleAddScene}
-          onDuplicateScene={handleDuplicateScene}
-          onDeleteScene={handleDeleteScene}
-          onSelectSource={setSelectedSourceId}
-          onAddSource={handleAddSource}
-          onDeleteSource={handleDeleteSource}
-          onToggleSourceVisibility={handleToggleSourceVisibility}
-          onToggleSourceLock={handleToggleSourceLock}
-          onMoveSourceOrder={handleMoveSourceOrder}
-          onOpenSourceProperties={handleOpenSourceProperties}
-          audioLevel={audioLevel}
-          micVolume={micVolume}
-          micMuted={micMuted}
-          onChangeMicVolume={setMicVolume}
-          onToggleMicMute={handleToggleMicMute}
-          transitionType={settings.transitionType || 'fade'}
-          transitionDurationMs={settings.transitionDurationMs || 400}
-          onChangeTransitionType={(t: TransitionType) => handleSaveSettings({ ...settings, transitionType: t })}
-          onChangeTransitionDuration={(ms: number) =>
-            handleSaveSettings({ ...settings, transitionDurationMs: ms })
-          }
-          onTriggerTransition={handleTriggerTransition}
-          isStreaming={isStreaming}
-          isYouTubeLive={Boolean(settings.ytSettings?.enabled && isStreaming)}
-          isFacebookLive={isStreaming}
-          recordingState={recordingState}
-          fps={fps}
-          onOpenGoLiveModal={handleToggleStreaming}
-          onToggleRecording={handleToggleRecording}
-          onTriggerInstantReplay={handleTriggerInstantReplay}
-          onToggleStudioMode={() => setIsStudioMode(!isStudioMode)}
-          onOpenSettings={() => setIsSettingsOpen(true)}
-          isCollapsed={isObsDockCollapsed}
-          onToggleCollapsed={() => setIsObsDockCollapsed(!isObsDockCollapsed)}
-        />
-      ) : (
-        <BackstageStrip
-          participants={participants}
-          layout={stageLayout}
-          onToggleOnStage={handleToggleOnStage}
-          onToggleMute={handleToggleParticipantMute}
-          onChangeLayout={setStageLayout}
-        />
+          {/* Bottom Dock Area: Switchable between OBS Classic 5-Dock Panel and Streamlabs Backstage Strip */}
+          {bottomPanelMode === 'obs' ? (
+            <ObsBottomDocks
+              scenes={scenes}
+              activeSceneId={activeSceneId}
+              previewSceneId={previewSceneId}
+              isStudioMode={isStudioMode}
+              selectedSourceId={selectedSourceId}
+              onSelectScene={handleSelectScene}
+              onAddScene={handleAddScene}
+              onDuplicateScene={handleDuplicateScene}
+              onDeleteScene={handleDeleteScene}
+              onSelectSource={setSelectedSourceId}
+              onAddSource={handleAddSource}
+              onDeleteSource={handleDeleteSource}
+              onToggleSourceVisibility={handleToggleSourceVisibility}
+              onToggleSourceLock={handleToggleSourceLock}
+              onMoveSourceOrder={handleMoveSourceOrder}
+              onOpenSourceProperties={handleOpenSourceProperties}
+              audioLevel={audioLevel}
+              micVolume={micVolume}
+              micMuted={micMuted}
+              onChangeMicVolume={setMicVolume}
+              onToggleMicMute={handleToggleMicMute}
+              transitionType={settings.transitionType || 'fade'}
+              transitionDurationMs={settings.transitionDurationMs || 400}
+              onChangeTransitionType={(t: TransitionType) => handleSaveSettings({ ...settings, transitionType: t })}
+              onChangeTransitionDuration={(ms: number) =>
+                handleSaveSettings({ ...settings, transitionDurationMs: ms })
+              }
+              onTriggerTransition={handleTriggerTransition}
+              isStreaming={isStreaming}
+              isYouTubeLive={Boolean(settings.ytSettings?.enabled && isStreaming)}
+              isFacebookLive={isStreaming}
+              recordingState={recordingState}
+              fps={fps}
+              onOpenGoLiveModal={handleToggleStreaming}
+              onToggleRecording={handleToggleRecording}
+              onTriggerInstantReplay={handleTriggerInstantReplay}
+              onToggleStudioMode={() => setIsStudioMode(!isStudioMode)}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+              isCollapsed={isObsDockCollapsed}
+              onToggleCollapsed={() => setIsObsDockCollapsed(!isObsDockCollapsed)}
+            />
+          ) : (
+            <BackstageStrip
+              participants={participants}
+              layout={stageLayout}
+              onToggleOnStage={handleToggleOnStage}
+              onToggleMute={handleToggleParticipantMute}
+              onChangeLayout={setStageLayout}
+            />
+          )}
+        </>
       )}
 
       {/* Guest Invite Modal */}

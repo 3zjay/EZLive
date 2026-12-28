@@ -94,10 +94,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 z-50 select-none">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 select-none">
+      <div className="bg-slate-900 border border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[92dvh] sm:max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-xs">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950 shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-2.5 h-2.5 rounded-full bg-sky-500" />
             <h2 className="text-sm font-extrabold text-white tracking-wide uppercase">
@@ -113,10 +113,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Modal Tabs */}
-        <div className="flex border-b border-slate-800 bg-slate-950/60 px-6">
+        <div className="flex border-b border-slate-800 bg-slate-950/60 px-3 sm:px-6 overflow-x-auto no-scrollbar shrink-0">
           <button
             onClick={() => setActiveTab('video')}
-            className={`py-3 px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition ${
+            className={`py-3 px-3 sm:px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
               activeTab === 'video'
                 ? 'border-sky-500 text-sky-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -127,7 +127,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <button
             onClick={() => setActiveTab('overlay')}
-            className={`py-3 px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition ${
+            className={`py-3 px-3 sm:px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
               activeTab === 'overlay'
                 ? 'border-sky-500 text-sky-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -138,7 +138,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <button
             onClick={() => setActiveTab('facebook')}
-            className={`py-3 px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition ${
+            className={`py-3 px-3 sm:px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
               activeTab === 'facebook'
                 ? 'border-sky-500 text-sky-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -149,7 +149,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <button
             onClick={() => setActiveTab('scenes')}
-            className={`py-3 px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 transition ${
+            className={`py-3 px-3 sm:px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
               activeTab === 'scenes'
                 ? 'border-sky-500 text-sky-400'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -537,7 +537,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-4 border-t border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4 sm:pb-4 border-t border-slate-800 bg-slate-950 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2">
             <span className="text-xs text-emerald-400 font-medium">☁️ Syncs automatically to Cloud Profile</span>
             <span className="text-[10px] text-slate-400 font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-800">{APP_FULL_VERSION}</span>

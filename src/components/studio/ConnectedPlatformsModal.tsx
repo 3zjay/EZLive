@@ -164,10 +164,10 @@ export const ConnectedPlatformsModal: React.FC<ConnectedPlatformsModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md overflow-y-auto animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-md overflow-y-auto animate-fade-in">
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#0e0a08] border border-[#3a2818] rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-100"
+        className="bg-[#0e0a08] border border-[#3a2818] rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-slate-100"
       >
         {/* Header */}
         <div className="px-4 py-3.5 sm:px-6 sm:py-4 bg-[#140f0c] border-b border-[#2a1e14] flex items-center justify-between shrink-0">
@@ -491,7 +491,7 @@ export const ConnectedPlatformsModal: React.FC<ConnectedPlatformsModalProps> = (
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 sm:px-6 bg-[#140f0c] border-t border-[#2a1e14] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-3 bg-[#140f0c] border-t border-[#2a1e14] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="text-[10px] text-slate-500 font-mono">
             {APP_FULL_VERSION} • Hoop Culture Ecosystem
           </div>

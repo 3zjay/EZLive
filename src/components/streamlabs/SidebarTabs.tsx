@@ -73,6 +73,11 @@ interface SidebarTabsProps {
 
   // Drawer / Mobile Close
   onClose?: () => void;
+
+  // Optional controlled tab props for Phone Portrait / Landscape (Tablet/Fold/Desktop leave unset)
+  controlledTab?: 'chat' | 'ticker' | 'brand' | 'obs' | 'scoreboard' | 'mixer';
+  onTabChange?: (tab: 'chat' | 'ticker' | 'brand' | 'obs' | 'scoreboard' | 'mixer') => void;
+  hideTabBar?: boolean;
 }
 
 const DEFAULT_HOOP_CULTURE_LOGO = '/hoop-culture-logo2.png';
@@ -129,8 +134,16 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
   onChangeMicVolume,
   onToggleMicMute,
   onClose,
+  controlledTab,
+  onTabChange,
+  hideTabBar = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<'chat' | 'ticker' | 'brand' | 'obs' | 'scoreboard' | 'mixer'>('scoreboard');
+  const [internalTab, setInternalTab] = useState<'chat' | 'ticker' | 'brand' | 'obs' | 'scoreboard' | 'mixer'>('scoreboard');
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = (tab: 'chat' | 'ticker' | 'brand' | 'obs' | 'scoreboard' | 'mixer') => {
+    if (onTabChange) onTabChange(tab);
+    else setInternalTab(tab);
+  };
   const [scoreboardSubMode, setScoreboardSubMode] = useState<'control' | 'shotclock' | 'camera'>('control');
   const [chatInputText, setChatInputText] = useState('');
   const [chatPlatform, setChatPlatform] = useState<'youtube' | 'facebook'>('youtube');
@@ -283,7 +296,8 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
   return (
     <div className="w-full bg-slate-900 border-l border-slate-800 flex flex-col h-full text-xs select-none z-20">
       {/* Streamlabs Tab Navigation Icons */}
-      <div className="flex items-center justify-between bg-slate-950 border-b border-slate-800 px-1 py-1 overflow-x-auto">
+      {!hideTabBar && (
+      <div className="flex items-center justify-between bg-slate-950 border-b border-slate-800 px-1 py-1 overflow-x-auto no-scrollbar">
         <button
           onClick={() => setActiveTab('scoreboard')}
           className={`flex-1 py-2 px-1 rounded-lg flex flex-col items-center gap-1 font-bold text-[10px] transition ${
@@ -372,6 +386,7 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
           </button>
         )}
       </div>
+      )}
 
       {/* --- TAB CONTENT BODY --- */}
       <div
