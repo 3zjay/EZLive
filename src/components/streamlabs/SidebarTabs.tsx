@@ -273,7 +273,7 @@ export const SidebarTabs: React.FC<SidebarTabsProps> = ({
   const activeUser = resolveScoreboardSessionUser(
     sessionUser,
     typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null
-  );
+  ) || 'default';
   const embeddedBoardUrl =
     scoreboardSubMode === 'camera'
       ? `/overlays/camera.html?user=${encodeURIComponent(activeUser)}`

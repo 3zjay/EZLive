@@ -28,7 +28,7 @@ export const DEFAULT_OBS_SCENES: Scene[] = [
         type: 'browser_url',
         visible: true,
         locked: true,
-        url: 'https://scoreboard.hoopculture.ca/scripps?user=isidro.pascua%40gmail.com',
+        url: 'https://scoreboard.hoopculture.ca/scripps',
         x: 0,
         y: 0,
         width: 1920,
@@ -64,7 +64,7 @@ export const DEFAULT_OBS_SCENES: Scene[] = [
         type: 'browser_url',
         visible: true,
         locked: true,
-        url: 'https://scoreboard.hoopculture.ca/nbaoverlay2?user=isidro.pascua%40gmail.com',
+        url: 'https://scoreboard.hoopculture.ca/nbaoverlay2',
         x: 0,
         y: 0,
         width: 1920,
@@ -100,7 +100,7 @@ export const DEFAULT_OBS_SCENES: Scene[] = [
         type: 'browser_url',
         visible: true,
         locked: true,
-        url: 'https://scoreboard.hoopculture.ca/fullscreen?user=isidro.pascua%40gmail.com',
+        url: 'https://scoreboard.hoopculture.ca/fullscreen',
         x: 0,
         y: 0,
         width: 1920,
@@ -136,7 +136,7 @@ export const DEFAULT_OBS_SCENES: Scene[] = [
         type: 'browser_url',
         visible: true,
         locked: true,
-        url: 'https://scoreboard.hoopculture.ca/nbc?user=isidro.pascua%40gmail.com',
+        url: 'https://scoreboard.hoopculture.ca/nbc',
         x: 0,
         y: 0,
         width: 1920,
@@ -172,7 +172,7 @@ export const DEFAULT_OBS_SCENES: Scene[] = [
         type: 'browser_url',
         visible: true,
         locked: true,
-        url: 'https://scoreboard.hoopculture.ca/nbaoverlay?user=isidro.pascua%40gmail.com',
+        url: 'https://scoreboard.hoopculture.ca/nbaoverlay',
         x: 0,
         y: 0,
         width: 1920,
@@ -210,8 +210,21 @@ export class SceneStorage {
   public static ensureLatestDefaultScenes(scenes: Scene[]): Scene[] {
     if (!Array.isArray(scenes) || scenes.length === 0) return DEFAULT_OBS_SCENES;
     let changed = false;
-    const deduplicated = scenes.map((scene) => {
+    const deduplicated = scenes.map((origScene) => {
+      let scene = origScene;
       if (!Array.isArray(scene.sources)) return scene;
+      const staleRe = /([?&])user=isidro\.pascua(%40|@)gmail\.com&?/i;
+      if (scene.sources.some((s) => s.type === 'browser_url' && s.url && staleRe.test(s.url))) {
+        changed = true;
+        scene = {
+          ...scene,
+          sources: scene.sources.map((s) =>
+            s.type === 'browser_url' && s.url && staleRe.test(s.url)
+              ? { ...s, url: s.url.replace(staleRe, (_m, sep) => (_m.endsWith('&') ? sep : '')).replace(/[?&]$/, '') }
+              : s
+          ),
+        };
+      }
       const seenBrowserUrls = new Set<string>();
       const filteredSources = scene.sources.filter((src) => {
         if (src.type !== 'browser_url' || !src.url) return true;

@@ -221,6 +221,7 @@ export interface StreamSettings {
   broadcastDescription?: string;
   // Scoreboard Sync Preferences
   scoreboardSessionUser?: string;
+  scoreboardManualOverride?: boolean;
   scoreboardSyncMode?: 'auto' | 'firebase_rtdb' | 'local_sse' | 'broadcast_channel' | 'manual';
   localScoreboardIp?: string;
 }

@@ -803,7 +803,7 @@ const SERVER_URL = useFirebase
   : (window.location.protocol === 'file:' ? 'http://localhost:3000' : '');
 
 const urlParams = new URLSearchParams(window.location.search);
-const currentUser = urlParams.get('user') || localStorage.getItem('hc_session_user') || 'isidro.pascua@gmail.com';
+const currentUser = urlParams.get('user') || localStorage.getItem('hc_session_user') || 'default';
 // Firebase-safe key (Firebase paths cannot contain ".", "#", "$", "[", or "]")
 const fbUser = currentUser.replace(/[\.\#\$\[\]]/g, '_');
 

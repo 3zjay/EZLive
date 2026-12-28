@@ -259,7 +259,7 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
           const fallbackUser = resolveScoreboardSessionUser(
             typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null,
             scoreboardSync.getSessionInfo().sessionUser
-          );
+          ) || 'default';
           parsed.searchParams.set('user', fallbackUser);
         }
         const query = parsed.searchParams.toString();

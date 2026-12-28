@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { StreamSettings } from '@/types/broadcast';
 import { useAuth } from '@/context/AuthContext';
+import { isSyntheticBrandEmail } from '@/services/scoreboardSync';
 import { autoLinkFacebookToProfile } from '@/services/firebase';
 import { APP_FULL_VERSION } from '@/constants/version';
 
@@ -59,6 +60,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setPrevSettings(settings);
     setLocalSettings(settings);
   }
+
+  const { user: authUser } = useAuth();
+  const loginEmail = authUser?.email || '';
+  const isBrandAccount = isSyntheticBrandEmail(loginEmail);
+  const pairedUser = (localSettings.scoreboardSessionUser || '').trim();
+  const isManualOverride = Boolean(localSettings.scoreboardManualOverride);
+  const isAutoPaired = Boolean(authUser) && !isBrandAccount && !isManualOverride && pairedUser.toLowerCase() === loginEmail.toLowerCase();
 
   if (!isOpen) return null;
 
@@ -292,17 +300,54 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <label className="text-xs font-bold text-orange-400 uppercase tracking-wider">
                     Scoreboard Pairing Account (Google Email / Session)
                   </label>
-                  <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded font-mono font-bold border border-emerald-500/30">
-                    Auto-Paired
-                  </span>
+                  {isManualOverride ? (
+                    <span className="flex items-center gap-2">
+                      <span className="text-[10px] bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded font-mono font-bold border border-amber-500/30">
+                        Manual Override
+                      </span>
+                      {authUser && !isBrandAccount && (
+                        <button
+                          type="button"
+                          onClick={() => setLocalSettings({ ...localSettings, scoreboardSessionUser: loginEmail, scoreboardManualOverride: false })}
+                          className="text-[10px] px-2 py-0.5 rounded border border-slate-600 text-slate-200 hover:bg-slate-800 font-bold"
+                        >
+                          Reset to My Login Email
+                        </button>
+                      )}
+                    </span>
+                  ) : isAutoPaired ? (
+                    <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded font-mono font-bold border border-emerald-500/30">
+                      {`Auto-Paired (${loginEmail})`}
+                    </span>
+                  ) : authUser && isBrandAccount ? (
+                    <span className="text-[10px] bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded font-mono font-bold border border-amber-500/30">
+                      Brand Account — Enter Commissioner Email
+                    </span>
+                  ) : (
+                    <span className="text-[10px] bg-slate-700/40 text-slate-300 px-2 py-0.5 rounded font-mono font-bold border border-slate-600/50">
+                      Sign In to Pair
+                    </span>
+                  )}
                 </div>
                 <input
                   type="text"
                   value={localSettings.scoreboardSessionUser || ''}
-                  onChange={(e) => setLocalSettings({ ...localSettings, scoreboardSessionUser: e.target.value })}
-                  placeholder="e.g. isidro.pascua@gmail.com or court-1"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setLocalSettings({
+                      ...localSettings,
+                      scoreboardSessionUser: val,
+                      scoreboardManualOverride: val.trim().toLowerCase() !== (authUser?.email || '').toLowerCase(),
+                    });
+                  }}
+                  placeholder="e.g. commissioner@yourleague.com"
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-slate-100 text-xs font-mono focus:outline-none focus:border-orange-500"
                 />
+                {authUser && isBrandAccount && (
+                  <p className="text-[11px] text-amber-300 leading-relaxed">
+                    You are signed in with a Google Brand Account that has no real email address, so it cannot be used for scoreboard pairing. Enter your commissioner email above.
+                  </p>
+                )}
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   Both tablets sync automatically when logged into the same Google account. Tablet 1 writes live game clocks & scores, and this broadcast studio streams them into your 60 FPS video canvas.
                 </p>

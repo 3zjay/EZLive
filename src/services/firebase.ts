@@ -12,9 +12,10 @@ import {
   User,
 } from 'firebase/auth';
 import { getDatabase, ref, get, set, update } from 'firebase/database';
+import { getFirestore, doc, getDoc } from 'firebase/firestore';
 import { Scene, ScoreboardState, StreamSettings } from '@/types/broadcast';
 import { BrandKit } from '@/types/streamlabs';
-import { resolveScoreboardSessionUser } from '@/services/scoreboardSync';
+import { resolveScoreboardSessionUser, isSyntheticBrandEmail } from '@/services/scoreboardSync';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyCYw1Wg2YMdd3M6GRlA-dThBhjaYG7bys8',
@@ -33,6 +34,19 @@ const defaultApp = getApps().find((a) => a.name === '[DEFAULT]');
 export const app = defaultApp || initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const rtdb = getDatabase(app);
+
+// Primary Commissioner Registry (hoop-culture project): shared with engine.hoopculture.ca
+const engineFirebaseConfig = {
+  apiKey: 'AIzaSyCc5R9hs0NxqIIjtiR9DDzfWVf9-O4BQsA',
+  authDomain: 'hoop-culture.firebaseapp.com',
+  projectId: 'hoop-culture',
+  storageBucket: 'hoop-culture.firebasestorage.app',
+  messagingSenderId: '288755681819',
+  appId: '1:288755681819:web:6d8ce00fddc8a72cca06be',
+};
+const engineApp = getApps().find((a) => a.name === 'hoop-culture-engine') || initializeApp(engineFirebaseConfig, 'hoop-culture-engine');
+export const engineAuth = getAuth(engineApp);
+export const engineFirestore = getFirestore(engineApp);
 
 export const googleProvider = new GoogleAuthProvider();
 
@@ -130,9 +144,7 @@ export function hydrateLocalStorageFromCloudProfile(profile: UserSessionProfile)
     localStorage.setItem(localKey, JSON.stringify(profile));
     if (profile.email) {
       const resolvedSessionUser = resolveScoreboardSessionUser(
-        profile.streamSettings?.scoreboardSessionUser,
-        profile.email,
-        localStorage.getItem('hc_session_user')
+        profile.streamSettings?.scoreboardManualOverride ? profile.streamSettings?.scoreboardSessionUser : profile.email
       );
       localStorage.setItem('hc_session_user', resolvedSessionUser);
       localStorage.setItem(`ezlive_operator_profile_${getCloudProfileKey(profile.email)}`, JSON.stringify(profile));
@@ -166,9 +178,7 @@ export function hydrateLocalStorageFromCloudProfile(profile: UserSessionProfile)
       ...existingSettings,
       ...(profile.streamSettings || {}),
       scoreboardSessionUser: resolveScoreboardSessionUser(
-        profile.streamSettings?.scoreboardSessionUser,
-        profile.email,
-        existingSettings.scoreboardSessionUser
+        profile.streamSettings?.scoreboardManualOverride ? profile.streamSettings?.scoreboardSessionUser : profile.email
       ),
       fbSettings: {
         mode: 'auto',
@@ -401,6 +411,11 @@ export async function signInWithGoogle(): Promise<User | null> {
  * Uses any active session (Google, Facebook, or League Email) without forcing a broken second OAuth popup!
  */
 export async function connectYouTubeWithGoogle(): Promise<{ user: User; accessToken: string }> {
+  // Only attaches YouTube data to connectedAccounts; never overrides hc_session_user / login email.
+  if (!auth.currentUser && engineAuth.currentUser) {
+    await syncUserRecord(engineAuth.currentUser);
+    return { user: engineAuth.currentUser, accessToken: '' };
+  }
   if (auth.currentUser) {
     await syncUserRecord(auth.currentUser);
     return { user: auth.currentUser, accessToken: '' };
@@ -575,11 +590,17 @@ export async function connectFacebookLiveWithPopup(): Promise<{ user: User; acce
 export async function signInWithLeagueCredentials(email: string, password: string): Promise<User | null> {
   const cleanEmail = email.trim().toLowerCase();
 
-  // 1. Try Firebase Auth email/password first
+  // 1. Try the unified Commissioner Registry (hoop-culture / engine.hoopculture.ca) first,
+  //    then fall back to the legacy hoop-culture-scoreboard Firebase Auth.
   try {
-    const res = await signInWithEmailAndPassword(auth, cleanEmail, password);
-    await syncUserRecord(res.user);
-    return res.user;
+    let signedIn: User;
+    try {
+      signedIn = (await signInWithEmailAndPassword(engineAuth, cleanEmail, password)).user;
+    } catch {
+      signedIn = (await signInWithEmailAndPassword(auth, cleanEmail, password)).user;
+    }
+    await syncUserRecord(signedIn);
+    return signedIn;
   } catch (firebaseErr: unknown) {
     // 2. Fall back to authoritative league credentials (same as HoopCultureScoreboard/login.html)
     const isLeagueAdmin =
@@ -616,8 +637,59 @@ export async function logoutUser(): Promise<void> {
     } catch {}
   }
   try {
+    await firebaseSignOut(engineAuth);
+  } catch {}
+  try {
     await firebaseSignOut(auth);
   } catch {}
+}
+
+export type UnifiedCommissionerAccess = {
+  approved: boolean;
+  isSuperAdmin: boolean;
+  source: 'super_admin' | 'engine_firestore' | 'scoreboard_rtdb' | 'none';
+  status: string;
+};
+
+/**
+ * Unified Commissioner access gate: Super Admin bypass, RTDB whitelist (authorized_users),
+ * or approved commissioner in the engine Firestore registry (auto-heals RTDB whitelist).
+ */
+export async function checkUnifiedCommissionerAccess(email?: string | null): Promise<UnifiedCommissionerAccess> {
+  if (!email || isSyntheticBrandEmail(email)) {
+    return { approved: false, isSuperAdmin: false, source: 'none', status: 'brand_account' };
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  if (cleanEmail === 'isidro.pascua@gmail.com' || cleanEmail === 'admin@hoopculture.ca') {
+    return { approved: true, isSuperAdmin: true, source: 'super_admin', status: 'approved' };
+  }
+  const safeKey = cleanEmail.replace(/[\.\#\$\[\]]/g, '_');
+  try {
+    const snap = await get(ref(rtdb, `authorized_users/${safeKey}`));
+    if (snap.exists()) {
+      return { approved: true, isSuperAdmin: false, source: 'scoreboard_rtdb', status: 'approved' };
+    }
+  } catch (err) {
+    console.warn('[CommissionerAccess] RTDB whitelist check failed:', err);
+  }
+  if (engineAuth.currentUser?.email?.toLowerCase() === cleanEmail) {
+    try {
+      const docSnap = await getDoc(doc(engineFirestore, 'commissioners', cleanEmail));
+      const status = String(docSnap.exists() ? docSnap.data()?.status || '' : '').toLowerCase();
+      if (docSnap.exists() && status === 'approved') {
+        try {
+          await set(ref(rtdb, `authorized_users/${safeKey}`), cleanEmail);
+        } catch {}
+        return { approved: true, isSuperAdmin: false, source: 'engine_firestore', status: 'approved' };
+      }
+      if (status) {
+        return { approved: false, isSuperAdmin: false, source: 'none', status };
+      }
+    } catch (err) {
+      console.warn('[CommissionerAccess] Engine registry check failed:', err);
+    }
+  }
+  return { approved: false, isSuperAdmin: false, source: 'none', status: 'not_approved' };
 }
 
 /**
@@ -732,9 +804,7 @@ export async function syncUserRecord(
     ...(existingLocal.streamSettings || {}),
     ...(existingCloud.streamSettings || {}),
     scoreboardSessionUser: resolveScoreboardSessionUser(
-      existingCloud.streamSettings?.scoreboardSessionUser,
-      user.email,
-      existingLocal.streamSettings?.scoreboardSessionUser
+      existingCloud.streamSettings?.scoreboardManualOverride ? existingCloud.streamSettings?.scoreboardSessionUser : user.email
     ),
     fbSettings: {
       mode: 'auto',

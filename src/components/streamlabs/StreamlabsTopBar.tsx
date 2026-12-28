@@ -239,6 +239,27 @@ export const StreamlabsTopBar: React.FC<StreamlabsTopBarProps> = ({
           </span>
         </button>
 
+        {/* Hoop Culture Suite Switcher */}
+        <div className="hidden lg:flex items-center gap-1 shrink-0 text-[10px] font-bold">
+          <a
+            href="https://engine.hoopculture.ca"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open Commissioner Engine"
+            className="px-1.5 py-1 rounded-md border border-[#3a2818] bg-[#140f0c] text-slate-300 hover:text-white hover:bg-[#1f1712] transition"
+          >
+            Engine
+          </a>
+          <a
+            href={`https://scoreboard.hoopculture.ca/control${scoreboardSyncUser ? `?user=${encodeURIComponent(scoreboardSyncUser)}` : ''}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open Scoreboard Controller"
+            className="px-1.5 py-1 rounded-md border border-[#3a2818] bg-[#140f0c] text-slate-300 hover:text-white hover:bg-[#1f1712] transition"
+          >
+            Scoreboard
+          </a>
+        </div>
         {/* Streamlabs Connected Platforms Sync Button */}
         {onOpenPlatforms && (
           <button

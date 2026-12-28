@@ -10,13 +10,15 @@ import {
   checkGoogleRedirectResult,
   autoLinkFacebookToProfile,
   logoutUser,
+  engineAuth,
+  checkUnifiedCommissionerAccess,
   syncUserRecord,
   saveOperatorSession,
   UserSessionProfile,
 } from '@/services/firebase';
 import { Scene, ScoreboardState, StreamSettings } from '@/types/broadcast';
 import { BrandKit } from '@/types/streamlabs';
-import { scoreboardSync, resolveScoreboardSessionUser } from '@/services/scoreboardSync';
+import { scoreboardSync, resolveScoreboardSessionUser, isSyntheticBrandEmail } from '@/services/scoreboardSync';
 
 function syncNonSyntheticSessionUser(email?: string | null): void {
   let existing = '';
@@ -28,6 +30,21 @@ function syncNonSyntheticSessionUser(email?: string | null): void {
     localStorage.setItem('hc_session_user', resolved);
   } catch {}
   scoreboardSync.setSessionUser(resolved);
+}
+
+export interface CommissionerAccessState {
+  checked: boolean;
+  approved: boolean;
+  isSuperAdmin: boolean;
+  status: string;
+}
+
+const INITIAL_ACCESS: CommissionerAccessState = { checked: false, approved: false, isSuperAdmin: false, status: 'unchecked' };
+
+/** Real login email wins unless the operator explicitly chose a manual override pairing. */
+function pairingFor(prof: UserSessionProfile | null | undefined, email?: string | null): string {
+  const ss = prof?.streamSettings;
+  return ss?.scoreboardManualOverride && ss.scoreboardSessionUser ? ss.scoreboardSessionUser : email || '';
 }
 
 interface AuthContextType {
@@ -49,6 +66,8 @@ interface AuthContextType {
     connectedAccounts?: Partial<NonNullable<UserSessionProfile['connectedAccounts']>>;
   }) => Promise<void>;
   refreshProfile: () => Promise<void>;
+  commissionerAccess: CommissionerAccessState;
+  recheckAccess: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -64,6 +83,8 @@ const AuthContext = createContext<AuthContextType>({
   updateAssignedCourt: async () => {},
   saveSessionState: async () => {},
   refreshProfile: async () => {},
+  commissionerAccess: INITIAL_ACCESS,
+  recheckAccess: async () => {},
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -71,13 +92,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<UserSessionProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [commissionerAccess, setCommissionerAccess] = useState<CommissionerAccessState>(INITIAL_ACCESS);
+
+  const runAccessCheck = async (u: User | null, prof?: UserSessionProfile | null) => {
+    if (!u) {
+      setCommissionerAccess(INITIAL_ACCESS);
+      return;
+    }
+    let checkEmail: string | null | undefined = u.email;
+    if (isSyntheticBrandEmail(checkEmail)) {
+      let saved = '';
+      try {
+        saved = localStorage.getItem('hc_session_user') || '';
+      } catch {}
+      checkEmail = resolveScoreboardSessionUser(prof?.streamSettings?.scoreboardSessionUser, saved) || checkEmail;
+    }
+    try {
+      const res = await checkUnifiedCommissionerAccess(checkEmail);
+      setCommissionerAccess({ checked: true, approved: res.approved, isSuperAdmin: res.isSuperAdmin, status: res.status });
+    } catch {
+      setCommissionerAccess({ checked: true, approved: false, isSuperAdmin: false, status: 'error' });
+    }
+  };
+
+  const recheckAccess = async () => {
+    await runAccessCheck(user, profile);
+  };
 
   useEffect(() => {
     // 1. Check if returning from a Google OAuth redirect or Facebook OAuth callback
     checkGoogleRedirectResult().then((redirectUser) => {
       if (redirectUser) {
         setUser(redirectUser);
-        syncUserRecord(redirectUser).then((prof) => setProfile(prof));
+        syncUserRecord(redirectUser).then((prof) => {
+          setProfile(prof);
+          syncNonSyntheticSessionUser(pairingFor(prof, redirectUser.email));
+          void runAccessCheck(redirectUser, prof);
+        });
       }
     });
 
@@ -115,6 +166,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             syncUserRecord(fbAuthUser as User).then((prof) => {
               setUser(fbAuthUser as User);
               setProfile(prof);
+              syncNonSyntheticSessionUser(pairingFor(prof, (fbAuthUser as User).email));
+              void runAccessCheck(fbAuthUser as User, prof);
             });
           });
         }
@@ -137,7 +190,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Always sync against Firebase RTDB Cloud Profile so new devices pull Facebook/YouTube/keys!
           const synced = await syncUserRecord(firebaseUser);
           setProfile(synced);
-          syncNonSyntheticSessionUser(synced?.streamSettings?.scoreboardSessionUser || firebaseUser.email);
+          syncNonSyntheticSessionUser(pairingFor(synced, firebaseUser.email));
+        void runAccessCheck(firebaseUser, synced);
         } catch (err) {
           console.warn('Error syncing operator session:', err);
         }
@@ -156,11 +210,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           try {
             const synced = await syncUserRecord(customUser);
             setProfile(synced);
-            syncNonSyntheticSessionUser(synced?.streamSettings?.scoreboardSessionUser || customUser.email);
+            syncNonSyntheticSessionUser(pairingFor(synced, customUser.email));
+        void runAccessCheck(customUser, synced);
           } catch {}
         } else {
-          setUser(null);
-          setProfile(null);
+          await engineAuth.authStateReady().catch(() => {});
+          const engineUser = engineAuth.currentUser;
+          if (engineUser) {
+            setUser(engineUser);
+            try {
+              const synced = await syncUserRecord(engineUser);
+              setProfile(synced);
+              syncNonSyntheticSessionUser(pairingFor(synced, engineUser.email));
+              void runAccessCheck(engineUser, synced);
+            } catch {}
+          } else {
+            setUser(null);
+            setProfile(null);
+            setCommissionerAccess(INITIAL_ACCESS);
+          }
         }
       }
       setLoading(false);
@@ -184,7 +252,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(u);
         const prof = await syncUserRecord(u);
         setProfile(prof);
-        syncNonSyntheticSessionUser(prof?.streamSettings?.scoreboardSessionUser || u.email);
+        syncNonSyntheticSessionUser(pairingFor(prof, u.email));
+        void runAccessCheck(u, prof);
         return u;
       }
       return null;
@@ -218,7 +287,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(u);
         const prof = await syncUserRecord(u);
         setProfile(prof);
-        syncNonSyntheticSessionUser(prof?.streamSettings?.scoreboardSessionUser || u.email);
+        syncNonSyntheticSessionUser(pairingFor(prof, u.email));
+        void runAccessCheck(u, prof);
         return u;
       }
       return null;
@@ -241,7 +311,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(u);
         const prof = await syncUserRecord(u);
         setProfile(prof);
-        syncNonSyntheticSessionUser(prof?.streamSettings?.scoreboardSessionUser || u.email);
+        syncNonSyntheticSessionUser(pairingFor(prof, u.email));
+        void runAccessCheck(u, prof);
         return u;
       }
       return null;
@@ -260,8 +331,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.removeItem('hc_session_user');
       localStorage.removeItem('ezlive_custom_auth_user');
+      const rawSettings = localStorage.getItem('ezlive_settings_v1');
+      if (rawSettings) {
+        const parsedSettings = JSON.parse(rawSettings);
+        parsedSettings.scoreboardSessionUser = '';
+        parsedSettings.scoreboardManualOverride = false;
+        localStorage.setItem('ezlive_settings_v1', JSON.stringify(parsedSettings));
+      }
     } catch {}
+    scoreboardSync.setSessionUser('');
     await logoutUser();
+    setCommissionerAccess(INITIAL_ACCESS);
     setUser(null);
     setProfile(null);
     setAuthError(null);
@@ -304,6 +384,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updateAssignedCourt,
         saveSessionState,
         refreshProfile,
+        commissionerAccess,
+        recheckAccess,
       }}
     >
       {children}

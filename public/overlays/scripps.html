@@ -992,7 +992,7 @@ if (!useFirebase) {
 }
 
 // Fast initial REST fetch: immediately fetch active game data & OCR stream with zero SSL delay
-const targetInitRoom = fbUser || 'isidro_pascua@gmail_com';
+const targetInitRoom = fbUser || 'default';
 fetch(`https://hoop-culture-scoreboard-default-rtdb.firebaseio.com/states/${targetInitRoom}.json`)
   .then(r => r.json())
   .then(data => {
@@ -1713,12 +1713,12 @@ if (useFirebase && db) {
     db.ref('states').once('value').then(snap => {
       const all = snap.val();
       if (!all) {
-        listenToRoom('isidro_pascua@gmail_com');
+        listenToRoom('default');
         return;
       }
       const keys = Object.keys(all).filter(k => k !== 'default' && k !== 'ezlive_profiles');
       if (keys.length === 0) {
-        listenToRoom('isidro_pascua@gmail_com');
+        listenToRoom('default');
         return;
       }
 
@@ -1733,7 +1733,6 @@ if (useFirebase && db) {
         if (room.awayAbbr && room.awayAbbr !== 'AWAY') score += 500;
         if (room.homeAbbr && room.homeAbbr !== 'HOME') score += 500;
         if (room.gameRunning || room.shotRunning) score += 200;
-        if (k === 'isidro_pascua@gmail_com') score += 2000;
         const ts = room.shotLeaderTime || room.lastUpdate || 0;
         if (ts > 0) score += Math.min(500, Math.floor(ts / 10000000000));
 
@@ -1743,11 +1742,11 @@ if (useFirebase && db) {
         }
       });
 
-      const selectedRoom = bestKey || 'isidro_pascua@gmail_com';
+      const selectedRoom = bestKey || 'default';
       listenToRoom(selectedRoom);
     }).catch(err => {
-      console.warn("Auto-discovery fallback to isidro_pascua@gmail_com:", err);
-      listenToRoom('isidro_pascua@gmail_com');
+      console.warn("Auto-discovery fallback to default room:", err);
+      listenToRoom('default');
     });
   }
 }

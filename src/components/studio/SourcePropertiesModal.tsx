@@ -131,7 +131,7 @@ export const SourcePropertiesModal: React.FC<SourcePropertiesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'isidro.pascua@gmail.com';
+                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'default';
                     setLocalSource({
                       ...localSource,
                       name: 'Stadium Pill Broadcast Overlay (/scripps)',
@@ -156,7 +156,7 @@ export const SourcePropertiesModal: React.FC<SourcePropertiesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'isidro.pascua@gmail.com';
+                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'default';
                     setLocalSource({
                       ...localSource,
                       name: 'NBA Scorebug 2 Overlay (/nbaoverlay2)',
@@ -181,7 +181,7 @@ export const SourcePropertiesModal: React.FC<SourcePropertiesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'isidro.pascua@gmail.com';
+                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'default';
                     setLocalSource({
                       ...localSource,
                       name: 'Fullscreen Lower Third Overlay (/fullscreen)',
@@ -206,7 +206,7 @@ export const SourcePropertiesModal: React.FC<SourcePropertiesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'isidro.pascua@gmail.com';
+                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'default';
                     setLocalSource({
                       ...localSource,
                       name: 'Classic NBA Overlay (/nbaoverlay)',
@@ -231,7 +231,7 @@ export const SourcePropertiesModal: React.FC<SourcePropertiesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'isidro.pascua@gmail.com';
+                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'default';
                     setLocalSource({
                       ...localSource,
                       name: 'NBC Pro Broadcast Overlay (/nbc)',
@@ -256,7 +256,7 @@ export const SourcePropertiesModal: React.FC<SourcePropertiesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'isidro.pascua@gmail.com';
+                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'default';
                     setLocalSource({
                       ...localSource,
                       name: 'Front Cam Corner Frame (/frontcam)',
@@ -281,7 +281,7 @@ export const SourcePropertiesModal: React.FC<SourcePropertiesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'isidro.pascua@gmail.com';
+                    const email = (localSource.url?.includes('user=') ? new URL(localSource.url).searchParams.get('user') : null) || (typeof window !== 'undefined' ? localStorage.getItem('hc_session_user') : null) || 'default';
                     setLocalSource({
                       ...localSource,
                       name: 'Standalone Camera Overlay (/cam1)',

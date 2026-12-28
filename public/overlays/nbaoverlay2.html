@@ -188,7 +188,7 @@ if (useFirebase && typeof firebase !== 'undefined' && isFirebaseConfigured) {
 
 const urlParams = new URLSearchParams(window.location.search);
 let currentUser = urlParams.get('user') || localStorage.getItem('hc_session_user') || 'default';
-if (currentUser.toLowerCase().includes('@pages.plusgoogle.com')) currentUser = 'isidro.pascua@gmail.com';
+if (currentUser.toLowerCase().includes('@pages.plusgoogle.com')) currentUser = 'default';
 const fbUser = currentUser.replace(/[\.\#\$\[\]]/g, '_');
 
 let aiSyncActive = false;

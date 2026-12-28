@@ -11,9 +11,9 @@ export default function ScoreboardOverlayPage() {
         params.get('user'),
         localStorage.getItem('hc_session_user'),
         scoreboardSync.getSessionInfo().sessionUser
-      );
+      ) || 'default';
     }
-    return 'isidro.pascua@gmail.com';
+    return 'default';
   }, []);
 
   return (

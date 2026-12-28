@@ -1211,7 +1211,7 @@ html.ez-embed .footer {
       <button class="btn" onclick="window.open('/overlays/fullscreen.html?user=' + encodeURIComponent(currentUser),'_blank')" style="padding:10px;font-size:12px;letter-spacing:1px;">
         📡 OBS Fullscreen
       </button>
-      <button class="btn" onclick="window.open('/overlays/scripps.html?user=' + encodeURIComponent(currentUser && currentUser !== 'default' ? currentUser : (localStorage.getItem('hc_session_user') || 'isidro.pascua@gmail.com')),'_blank')" style="padding:10px;font-size:12px;letter-spacing:1px;border-color:var(--orange);color:var(--orange);">
+      <button class="btn" onclick="window.open('/overlays/scripps.html?user=' + encodeURIComponent(currentUser && currentUser !== 'default' ? currentUser : (localStorage.getItem('hc_session_user') || 'default')),'_blank')" style="padding:10px;font-size:12px;letter-spacing:1px;border-color:var(--orange);color:var(--orange);">
         🏆 Stadium Pill Bug
       </button>
       <button class="btn" onclick="window.open('/overlays/nbc.html?user=' + encodeURIComponent(currentUser),'_blank')" style="padding:10px;font-size:12px;letter-spacing:1px;">
@@ -1223,7 +1223,7 @@ html.ez-embed .footer {
       <button class="btn" onclick="window.open('/overlays/nbaoverlay2.html?user=' + encodeURIComponent(currentUser),'_blank')" style="padding:10px;font-size:12px;letter-spacing:1px;">
         📡 NBA Scorebug 2
       </button>
-      <button class="btn" onclick="window.open('/overlays/frontcam.html?user=' + encodeURIComponent(currentUser && currentUser !== 'default' ? currentUser : (localStorage.getItem('hc_session_user') || 'isidro.pascua@gmail.com')),'_blank')" style="padding:10px;font-size:12px;letter-spacing:1px;border-color:#38bdf8;color:#38bdf8;">
+      <button class="btn" onclick="window.open('/overlays/frontcam.html?user=' + encodeURIComponent(currentUser && currentUser !== 'default' ? currentUser : (localStorage.getItem('hc_session_user') || 'default')),'_blank')" style="padding:10px;font-size:12px;letter-spacing:1px;border-color:#38bdf8;color:#38bdf8;">
         🤳 Front Cam (Bottom-R)
       </button>
     </div>
@@ -1292,7 +1292,7 @@ const SERVER_URL = useFirebase
   : '';
 
 const urlParams = new URLSearchParams(window.location.search);
-const currentUser = urlParams.get('user') || localStorage.getItem('hc_session_user') || 'isidro.pascua@gmail.com';
+const currentUser = urlParams.get('user') || localStorage.getItem('hc_session_user') || 'default';
 // Firebase-safe key (Firebase paths cannot contain ".", "#", "$", "[", or "]")
 const fbUser = currentUser.replace(/[\.\#\$\[\]]/g, '_');
 

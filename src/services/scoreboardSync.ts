@@ -28,13 +28,13 @@ export function resolveScoreboardSessionUser(
     }
     return trimmed;
   }
-  return 'isidro.pascua@gmail.com';
+  return '';
 }
 
 /**
  * Sanitizes an email address or session name into a Firebase Realtime Database safe path.
  * In Firebase RTDB, keys cannot contain '.', '#', '$', '[', or ']'.
- * e.g. "isidro.pascua@gmail.com" -> "isidro_pascua@gmail_com"
+ * e.g. "name@league.com" -> "name_league_com"
  */
 export function sanitizeSessionKey(input: string): string {
   if (!input) return 'default';
@@ -259,7 +259,7 @@ class ScoreboardSyncManager {
   constructor() {
     this.initFirebase();
     this.initBroadcastChannels();
-    this.setSessionUser('isidro.pascua@gmail.com');
+    this.setSessionUser('');
   }
 
   private ensureInitialized() {
@@ -460,7 +460,7 @@ class ScoreboardSyncManager {
 
   /**
    * Set the active operator email or court session to sync with.
-   * e.g. "isidro.pascua@gmail.com" or "court-1" or "default" (auto-discovers active room)
+   * e.g. "commissioner@yourleague.com" or "court-1" or "default" (auto-discovers active room)
    */
   public setSessionUser(userEmailOrSession: string) {
     this.ensureInitialized();
@@ -484,7 +484,7 @@ class ScoreboardSyncManager {
     this.currentSafeKey = safeKey;
 
     if (!safeKey || safeKey === 'default') {
-      this.discoverAndConnectFirebase();
+      this.connectFirebaseRTDB('default');
       return;
     }
 
@@ -500,13 +500,13 @@ class ScoreboardSyncManager {
       const statesSnap = await get(ref(this.scoreboardDb, 'states'));
       const all = statesSnap.val();
       if (!all || typeof all !== 'object') {
-        this.connectFirebaseRTDB('isidro_pascua@gmail_com');
+        this.connectFirebaseRTDB('default');
         return;
       }
 
       const keys = Object.keys(all).filter((k) => k !== 'default' && k !== 'ezlive_profiles');
       if (keys.length === 0) {
-        this.connectFirebaseRTDB('isidro_pascua@gmail_com');
+        this.connectFirebaseRTDB('default');
         return;
       }
 
@@ -521,7 +521,6 @@ class ScoreboardSyncManager {
         if (room.awayAbbr && room.awayAbbr !== 'AWAY') score += 500;
         if (room.homeAbbr && room.homeAbbr !== 'HOME') score += 500;
         if (room.gameRunning || room.shotRunning) score += 200;
-        if (k === 'isidro_pascua@gmail_com') score += 2000;
         const ts = room.shotLeaderTime || room.lastUpdate || 0;
         if (ts > 0) score += Math.min(500, Math.floor(ts / 10000000000));
 
@@ -531,9 +530,9 @@ class ScoreboardSyncManager {
         }
       });
 
-      this.connectFirebaseRTDB(bestKey || 'isidro_pascua@gmail_com');
+      this.connectFirebaseRTDB(bestKey || 'default');
     } catch {
-      this.connectFirebaseRTDB('isidro_pascua@gmail_com');
+      this.connectFirebaseRTDB('default');
     }
   }
 

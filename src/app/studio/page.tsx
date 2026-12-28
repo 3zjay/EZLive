@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { VideoCompositor } from '@/services/compositor';
 import { BroadcastRecorder, RecordingState } from '@/services/recorder';
 import { OverlayBridge } from '@/services/overlayBridge';
-import { scoreboardSync, resolveScoreboardSessionUser } from '@/services/scoreboardSync';
+import { scoreboardSync, resolveScoreboardSessionUser, isSyntheticBrandEmail } from '@/services/scoreboardSync';
 import { SceneStorage, DEFAULT_OBS_SCENES } from '@/services/sceneStorage';
 import { Scene, ScoreboardState, Source, SourceType, StreamSettings } from '@/types/broadcast';
 import {
@@ -68,7 +68,8 @@ const DEFAULT_SETTINGS: StreamSettings = {
   usePostMessageBridge: true,
   transitionType: 'fade',
   transitionDurationMs: 400,
-  scoreboardSessionUser: 'isidro.pascua@gmail.com',
+  scoreboardSessionUser: '',
+  scoreboardManualOverride: false,
   scoreboardSyncMode: 'auto',
   fbSettings: {
     mode: 'manual',
@@ -131,7 +132,10 @@ export default function StudioPage() {
   const [leagueEmail, setLeagueEmail] = useState('');
   const [leaguePassword, setLeaguePassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { user, profile, authError, clearAuthError, signInGoogle, signInFacebook, signInWithCredentials, signOut, updateAssignedCourt, saveSessionState } = useAuth();
+  const { user, profile, authError, clearAuthError, signInGoogle, signInFacebook, signInWithCredentials, signOut, updateAssignedCourt, saveSessionState, commissionerAccess, recheckAccess } = useAuth();
+  const [isRecheckingAccess, setIsRecheckingAccess] = useState(false);
+  // One-shot deep link params from engine.hoopculture.ca / scoreboard.hoopculture.ca (?user=&court=)
+  const urlPairingRef = useRef<{ user: string; court: string } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -682,66 +686,111 @@ export default function StudioPage() {
     });
   }, []);
 
-  // Auto-pair Scoreboard & Overlays with logged-in non-synthetic user email
+  // Auto-pair Scoreboard & Overlays.
+  // Priority: 1) URL ?user=/?room= deep link  2) explicit manual override  3) signed-in user.email
   useEffect(() => {
-    let savedEmail = '';
-    try {
-      savedEmail = localStorage.getItem('hc_session_user') || '';
-    } catch {}
-    const emailOrCourt = resolveScoreboardSessionUser(
-      settings.scoreboardSessionUser,
-      user?.email,
-      savedEmail
-    );
-    if (emailOrCourt) {
-      scoreboardSync.setSessionUser(emailOrCourt);
-      try {
-        localStorage.setItem('hc_session_user', emailOrCourt);
-      } catch {}
-      setSettings((prev) => {
-        const nextSession = resolveScoreboardSessionUser(prev.scoreboardSessionUser, emailOrCourt);
-        if (prev.scoreboardSessionUser === nextSession) return prev;
-        return {
-          ...prev,
-          scoreboardSessionUser: nextSession,
-        };
-      });
-
-      // Automatically sync any Hoop Culture browser overlay sources with the active login email!
-      setScenes((prevScenes) => {
-        let changed = false;
-        const updatedScenes = prevScenes.map((scene) => {
-          let sceneChanged = false;
-          const updatedSources = scene.sources.map((source) => {
-            if (source.type === 'browser_url' && source.url && source.url.includes('scoreboard.hoopculture.ca')) {
-              try {
-                const urlObj = new URL(source.url);
-                if (urlObj.searchParams.get('user') !== emailOrCourt) {
-                  urlObj.searchParams.set('user', emailOrCourt);
-                  sceneChanged = true;
-                  return { ...source, url: urlObj.toString() };
-                }
-              } catch {
-                // If relative or invalid URL format
-              }
-            }
-            return source;
-          });
-          if (sceneChanged) {
-            changed = true;
-            return { ...scene, sources: updatedSources };
-          }
-          return scene;
-        });
-
-        if (changed) {
-          SceneStorage.saveScenes(updatedScenes);
-          return updatedScenes;
-        }
-        return prevScenes;
-      });
+    if (urlPairingRef.current === null && typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      urlPairingRef.current = {
+        user: (params.get('user') || params.get('room') || '').trim(),
+        court: (params.get('court') || '').trim(),
+      };
     }
-  }, [user?.email, profile?.assignedCourt, settings.scoreboardSessionUser]);
+    const loginEmail = isSyntheticBrandEmail(user?.email) ? '' : (user?.email || '').trim();
+    let activeSessionUser = '';
+    let manual = false;
+    const urlUser = resolveScoreboardSessionUser(urlPairingRef.current?.user);
+    if (urlUser) {
+      activeSessionUser = urlUser;
+      manual = urlUser.toLowerCase() !== loginEmail.toLowerCase();
+      if (urlPairingRef.current) urlPairingRef.current = { ...urlPairingRef.current, user: '' };
+    } else if (settings.scoreboardManualOverride && resolveScoreboardSessionUser(settings.scoreboardSessionUser)) {
+      activeSessionUser = resolveScoreboardSessionUser(settings.scoreboardSessionUser);
+      manual = true;
+    } else {
+      activeSessionUser = loginEmail;
+    }
+
+    scoreboardSync.setSessionUser(activeSessionUser);
+    try {
+      if (activeSessionUser) localStorage.setItem('hc_session_user', activeSessionUser);
+      else localStorage.removeItem('hc_session_user');
+    } catch {}
+    setSettings((prev) => {
+      if (prev.scoreboardSessionUser === activeSessionUser && Boolean(prev.scoreboardManualOverride) === manual) return prev;
+      return { ...prev, scoreboardSessionUser: activeSessionUser, scoreboardManualOverride: manual };
+    });
+
+    // Keep Hoop Culture browser overlay sources in sync with the active pairing
+    setScenes((prevScenes) => {
+      let changed = false;
+      const updatedScenes = prevScenes.map((scene) => {
+        let sceneChanged = false;
+        const updatedSources = scene.sources.map((source) => {
+          if (
+            source.type === 'browser_url' &&
+            source.url &&
+            (source.url.includes('scoreboard.hoopculture.ca') || source.url.startsWith('/overlays/'))
+          ) {
+            try {
+              const isRelative = source.url.startsWith('/');
+              const urlObj = new URL(source.url, 'https://ezlive.invalid');
+              const current = urlObj.searchParams.get('user') || '';
+              if (current !== activeSessionUser) {
+                if (activeSessionUser) urlObj.searchParams.set('user', activeSessionUser);
+                else urlObj.searchParams.delete('user');
+                sceneChanged = true;
+                return {
+                  ...source,
+                  url: isRelative ? `${urlObj.pathname}${urlObj.search}${urlObj.hash}` : urlObj.toString(),
+                };
+              }
+            } catch {
+              // invalid URL format
+            }
+          }
+          return source;
+        });
+        if (sceneChanged) {
+          changed = true;
+          return { ...scene, sources: updatedSources };
+        }
+        return scene;
+      });
+
+      if (changed) {
+        SceneStorage.saveScenes(updatedScenes);
+        return updatedScenes;
+      }
+      return prevScenes;
+    });
+  }, [user?.email, profile?.assignedCourt, settings.scoreboardSessionUser, settings.scoreboardManualOverride]);
+
+  // Deep-link ?court= (e.g. launched from Engine/Scoreboard) selects the matching court profile
+  useEffect(() => {
+    const pendingCourt = urlPairingRef.current?.court;
+    if (!user || !pendingCourt) return;
+    const lower = pendingCourt.toLowerCase();
+    const num = lower.match(/[1-4]/)?.[0];
+    const match =
+      COURT_OPTIONS.find((c) => c.toLowerCase() === lower) ||
+      COURT_OPTIONS.find((c) => lower.length > 3 && c.toLowerCase().includes(lower)) ||
+      (num ? COURT_OPTIONS.find((c) => c.startsWith(`Court ${num}`)) : undefined);
+    if (urlPairingRef.current) urlPairingRef.current = { ...urlPairingRef.current, court: '' };
+    if (match && match !== profile?.assignedCourt) {
+      updateAssignedCourt(match);
+    }
+  }, [user, profile?.assignedCourt]);
+  // Shared-iPad safety: when the operator signs out, drop their pairing so the next operator starts fresh
+  const prevSignedInRef = useRef(false);
+  useEffect(() => {
+    if (user) {
+      prevSignedInRef.current = true;
+    } else if (prevSignedInRef.current) {
+      prevSignedInRef.current = false;
+      setSettings((prev) => ({ ...prev, scoreboardSessionUser: '', scoreboardManualOverride: false }));
+    }
+  }, [user]);
 
   const hydratedProfileKeyRef = useRef<string | null>(null);
 
@@ -2127,6 +2176,58 @@ export default function StudioPage() {
     },
   };
 
+  if (user && commissionerAccess.checked && !commissionerAccess.approved) {
+    const statusMsg =
+      commissionerAccess.status === 'brand_account'
+        ? 'This Google Brand Account has no commissioner email. Sign in with your commissioner email instead.'
+        : commissionerAccess.status === 'rejected' || commissionerAccess.status === 'revoked'
+          ? `Your commissioner request was ${commissionerAccess.status}. Contact the league Super Admin.`
+          : 'This account is not yet approved as a Hoop Culture Commissioner.';
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-[#080605] text-[#f2ede8] font-sans z-10 p-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#3a2818] bg-[#140f0c] p-6 shadow-2xl text-center">
+          <div className="text-[#e8430a] text-xs font-black tracking-[0.25em] uppercase mb-2">Hoop Culture Live</div>
+          <h1 className="text-xl font-black mb-2">Commissioner Access Required</h1>
+          <p className="text-sm text-slate-300 mb-3">{statusMsg}</p>
+          <div className="text-xs font-mono bg-[#080605] border border-[#2a1e14] rounded-lg px-3 py-2 mb-4 break-all">
+            Signed in as {user.email || 'unknown'}
+          </div>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={isRecheckingAccess}
+              onClick={async () => {
+                setIsRecheckingAccess(true);
+                try {
+                  await recheckAccess();
+                } finally {
+                  setIsRecheckingAccess(false);
+                }
+              }}
+              className="px-4 py-2.5 rounded-lg bg-[#e8430a] hover:bg-[#ff5a1f] text-white text-sm font-bold disabled:opacity-60"
+            >
+              {isRecheckingAccess ? 'Checking…' : 'Re-Check Approval'}
+            </button>
+            <a
+              href="https://engine.hoopculture.ca"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2.5 rounded-lg border border-[#3a2818] bg-[#1f1712] hover:bg-[#2a1e14] text-sm font-bold"
+            >
+              Apply / Manage on Commissioner Engine
+            </a>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="px-4 py-2.5 rounded-lg border border-[#3a2818] text-slate-300 hover:text-white text-sm font-bold"
+            >
+              Sign Out / Switch Account
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="fixed inset-0 flex flex-col bg-[#080605] overflow-hidden font-sans select-none text-[#f2ede8] z-10">
       {/* Hidden Source Elements */}
