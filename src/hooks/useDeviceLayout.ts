@@ -2,30 +2,38 @@
 
 import { useState, useEffect } from 'react';
 
-export type DeviceLayoutMode = 'phone-portrait' | 'phone-landscape' | 'tablet-desktop';
+export type DeviceLayoutMode =
+  | 'phone-portrait'
+  | 'phone-landscape'
+  | 'fold-tablet-square'
+  | 'desktop-tablet-wide';
 
 export interface DeviceLayoutState {
   mode: DeviceLayoutMode;
   isPhone: boolean;
   isPhonePortrait: boolean;
   isPhoneLandscape: boolean;
+  isFoldOrPortraitTablet: boolean;
+  isWideStudio: boolean;
   width: number;
   height: number;
 }
 
 /**
- * Classifies viewport strictly by shortest edge so:
- * - Unfolded Galaxy Z Fold (~673–768px short edge), iPad Mini/Air/Pro (744–1024px),
- *   Android tablets (>=720px), and Desktop/Laptops ALWAYS stay in 'tablet-desktop'.
- * - iPhones (375–440px), Android phones (360–450px), and Fold cover screen (~344px)
- *   get dedicated 'phone-portrait' / 'phone-landscape' studio shells.
+ * Classifies viewport across all 4 form factors:
+ * - 'phone-portrait' / 'phone-landscape': shortEdge < 540px (iPhones, Android phones, Fold cover)
+ * - 'fold-tablet-square': shortEdge >= 540px && width < 1024px (Unfolded Galaxy Z Fold, iPad/Tablet portrait)
+ * - 'desktop-tablet-wide': shortEdge >= 540px && width >= 1024px (iPad Landscape M5, Tablet landscape, Desktop)
  */
 function classifyViewport(width: number, height: number): DeviceLayoutMode {
   const shortEdge = Math.min(width, height);
   if (shortEdge < 540) {
     return height >= width ? 'phone-portrait' : 'phone-landscape';
   }
-  return 'tablet-desktop';
+  if (width < 1024) {
+    return 'fold-tablet-square';
+  }
+  return 'desktop-tablet-wide';
 }
 
 function readViewportSize(): { width: number; height: number } {
@@ -39,7 +47,7 @@ export function useDeviceLayout(): DeviceLayoutState {
   const [dims, setDims] = useState<{ width: number; height: number; mode: DeviceLayoutMode }>({
     width: 1280,
     height: 800,
-    mode: 'tablet-desktop',
+    mode: 'desktop-tablet-wide',
   });
 
   useEffect(() => {
@@ -67,8 +75,6 @@ export function useDeviceLayout(): DeviceLayoutState {
       );
     };
 
-    // iOS Safari reports stale innerWidth/innerHeight synchronously on orientationchange,
-    // then finishes swapping dimensions + collapsing the URL bar asynchronously.
     const handleOrientation = () => {
       update();
       clearTimers();
@@ -116,9 +122,11 @@ export function useDeviceLayout(): DeviceLayoutState {
 
   return {
     mode: dims.mode,
-    isPhone: dims.mode !== 'tablet-desktop',
+    isPhone: dims.mode === 'phone-portrait' || dims.mode === 'phone-landscape',
     isPhonePortrait: dims.mode === 'phone-portrait',
     isPhoneLandscape: dims.mode === 'phone-landscape',
+    isFoldOrPortraitTablet: dims.mode === 'fold-tablet-square',
+    isWideStudio: dims.mode === 'desktop-tablet-wide',
     width: dims.width,
     height: dims.height,
   };

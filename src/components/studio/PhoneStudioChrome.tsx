@@ -37,7 +37,7 @@ import { UserSessionProfile } from '@/services/firebase';
 import { StreamDestinations } from '@/types/streamlabs';
 import { APP_VERSION } from '@/constants/version';
 
-export type PhoneStudioTab = 'scoreboard' | 'obs' | 'brand' | 'mixer' | 'chat' | 'ticker' | 'more';
+export type PhoneStudioTab = 'camera' | 'scoreboard' | 'layers' | 'brand' | 'audio' | 'more';
 
 function formatRecDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -335,35 +335,34 @@ export const PhonePortraitBottomTabs: React.FC<PhonePortraitBottomTabsProps> = (
   activeTab,
   onSelectTab,
 }) => {
-  const tabs: { id: PhoneStudioTab; label: string; icon: React.ReactNode; activeClass: string }[] = [
-    { id: 'scoreboard', label: 'Scores', icon: <Tv size={18} />, activeClass: 'text-[#ff6b1a]' },
-    { id: 'obs', label: 'OBS', icon: <Layers size={18} />, activeClass: 'text-emerald-400' },
-    { id: 'brand', label: 'Brand', icon: <Palette size={18} />, activeClass: 'text-purple-400' },
-    { id: 'mixer', label: 'Audio', icon: <Sliders size={18} />, activeClass: 'text-sky-400' },
-    { id: 'more', label: 'More', icon: <MoreHorizontal size={18} />, activeClass: 'text-amber-400' },
+  const tabs: { id: PhoneStudioTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'camera', label: 'Cam', icon: <Camera size={17} /> },
+    { id: 'scoreboard', label: 'Scores', icon: <Tv size={17} /> },
+    { id: 'layers', label: 'Layers', icon: <Layers size={17} /> },
+    { id: 'brand', label: 'Brand', icon: <Palette size={17} /> },
+    { id: 'audio', label: 'Audio', icon: <Sliders size={17} /> },
+    { id: 'more', label: 'More', icon: <MoreHorizontal size={17} /> },
   ];
-
-  const isMoreActive = activeTab === 'more' || activeTab === 'chat' || activeTab === 'ticker';
 
   return (
     <nav
       aria-label="Studio Mobile Navigation"
-      className="w-full shrink-0 bg-[#080605] border-t border-[#2a1e14] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] flex items-stretch justify-around z-40 select-none"
+      className="w-full shrink-0 bg-[#0d0b0a] border-t border-white/10 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] flex items-stretch justify-around z-40 select-none"
     >
       {tabs.map((tab) => {
-        const active = tab.id === 'more' ? isMoreActive : activeTab === tab.id;
+        const active = activeTab === tab.id;
         return (
           <button
             key={tab.id}
             type="button"
             onClick={() => onSelectTab(tab.id)}
-            className={`flex-1 min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 ${
-              active ? tab.activeClass : 'text-slate-400'
+            className={`flex-1 min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition active:scale-95 ${
+              active ? 'text-[#ff6b1a]' : 'text-slate-400'
             }`}
           >
             <div
-              className={`px-3 py-1 rounded-full transition ${
-                active ? 'bg-white/10' : 'bg-transparent'
+              className={`px-2.5 py-1 rounded-full transition ${
+                active ? 'bg-[#e8430a]/15' : 'bg-transparent'
               }`}
             >
               {tab.icon}
@@ -785,7 +784,7 @@ export const PhoneMorePanel: React.FC<PhoneMorePanelProps> = ({
 
         <button
           type="button"
-          onClick={() => onOpenTab('chat')}
+          onClick={() => onOpenTab('more')}
           className="min-h-[44px] px-3 rounded-xl bg-[#18120e] border border-[#2a1e14] flex items-center gap-2 text-xs font-bold text-slate-200 active:scale-95"
         >
           <MessageSquare size={15} className="text-sky-400" />
@@ -794,7 +793,7 @@ export const PhoneMorePanel: React.FC<PhoneMorePanelProps> = ({
 
         <button
           type="button"
-          onClick={() => onOpenTab('ticker')}
+          onClick={() => onOpenTab('more')}
           className="min-h-[44px] px-3 rounded-xl bg-[#18120e] border border-[#2a1e14] flex items-center gap-2 text-xs font-bold text-slate-200 active:scale-95"
         >
           <Scroll size={15} className="text-amber-400" />

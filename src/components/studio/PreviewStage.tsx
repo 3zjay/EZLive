@@ -61,6 +61,7 @@ interface PreviewStageProps {
   hideStageHeader?: boolean;
   compactPhonePortrait?: boolean;
   isPhoneMode?: boolean;
+  externalShowGrid?: boolean;
   externalProCamOpen?: boolean;
   onExternalProCamToggle?: (open: boolean) => void;
 }
@@ -92,12 +93,15 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
   hideStageHeader = false,
   compactPhonePortrait = false,
   isPhoneMode = false,
+  externalShowGrid,
   externalProCamOpen,
   onExternalProCamToggle,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageBoxRef = useRef<HTMLDivElement>(null);
-  const [showGrid, setShowGrid] = useState(false);
+  const [internalShowGrid, setInternalShowGrid] = useState(false);
+  const showGrid = externalShowGrid !== undefined ? externalShowGrid : internalShowGrid;
+  const setShowGrid = setInternalShowGrid;
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [internalProCamOpen, setInternalProCamOpen] = useState(false);
   const showProCamDrawer = externalProCamOpen !== undefined ? externalProCamOpen : internalProCamOpen;
@@ -458,10 +462,10 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
       {/* 16:9 Stage Viewport Container — Exact 16:9 via container query on iOS Safari landscape, iPad & Desktop */}
       <div
         ref={stageBoxRef}
-        className={`relative flex items-center justify-center bg-slate-950 shadow-2xl touch-none overflow-hidden ${
+        className={`relative flex items-center justify-center bg-slate-950 touch-none overflow-hidden ${
           compactPhonePortrait
-            ? 'aspect-video w-full rounded-none border-b border-[#2a1e14]'
-            : 'w-[min(100cqw,calc(100cqh*16/9))] h-[min(100cqh,calc(100cqw*9/16))] rounded-lg border border-[#2a1e14]'
+            ? 'aspect-video w-full rounded-none border-b border-white/10'
+            : 'w-[min(100cqw,calc(100cqh*16/9))] h-[min(100cqh,calc(100cqw*9/16))] rounded-xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.75)]'
         }`}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
