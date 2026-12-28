@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   Radio,
@@ -29,6 +29,7 @@ import {
   X,
   Check,
   MapPin,
+  ChevronDown,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { RecordingState } from '@/services/recorder';
@@ -380,13 +381,16 @@ interface PhoneLandscapeRightRailProps {
   isStreaming: boolean;
   micMuted: boolean;
   zoom: number;
+  proCamOpen?: boolean;
   recordingState: RecordingState;
   isSheetOpen: boolean;
   onToggleStreaming: () => void;
   onToggleRecording: () => void;
   onCycleZoom: () => void;
+  onToggleProCam?: () => void;
   onFlipCamera: () => void;
   onToggleMicMute: () => void;
+  onTriggerInstantReplay?: () => void;
   onToggleSheet: () => void;
   onOpenSettings: () => void;
 }
@@ -396,107 +400,264 @@ export const PhoneLandscapeRightRail: React.FC<PhoneLandscapeRightRailProps> = (
   isStreaming,
   micMuted,
   zoom,
+  proCamOpen = false,
   recordingState,
   isSheetOpen,
   onToggleStreaming,
   onToggleRecording,
   onCycleZoom,
+  onToggleProCam,
   onFlipCamera,
   onToggleMicMute,
+  onTriggerInstantReplay,
   onToggleSheet,
   onOpenSettings,
 }) => {
   return (
     <aside
       aria-label="Landscape Broadcast Thumb Controls"
-      className="w-[62px] shrink-0 h-full bg-[#080605]/95 border-l border-[#2a1e14] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] py-1.5 flex flex-col items-center justify-between gap-1 overflow-y-auto no-scrollbar z-40 select-none"
+      className="shrink-0 h-full bg-[#080605]/95 border-l border-[#2a1e14] pl-1.5 pr-[calc(6px+env(safe-area-inset-right))] pt-[calc(6px+env(safe-area-inset-top))] pb-[calc(6px+env(safe-area-inset-bottom))] flex flex-col justify-center overflow-y-auto no-scrollbar z-40 select-none"
+      style={{ width: 'calc(84px + env(safe-area-inset-right))' }}
     >
-      <button
-        type="button"
-        onClick={onToggleStreaming}
-        className={`w-12 min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[9px] font-black uppercase shadow-lg active:scale-95 transition ${
-          isStreaming
-            ? 'bg-rose-600 text-white animate-pulse'
-            : 'bg-gradient-to-b from-[#ff6b1a] to-[#e8430a] text-white'
-        }`}
-      >
-        <Radio size={16} />
-        <span>{isStreaming ? 'END' : 'LIVE'}</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={onToggleRecording}
-        className={`w-12 min-h-[40px] rounded-xl border flex flex-col items-center justify-center gap-0.5 text-[9px] font-bold active:scale-95 transition ${
-          recordingState.isRecording
-            ? 'bg-rose-600 border-rose-400 text-white'
-            : 'bg-[#140f0c] border-[#2a1e14] text-slate-200'
-        }`}
-      >
-        <Circle
-          size={12}
-          className={recordingState.isRecording ? 'fill-white text-white' : 'fill-rose-500 text-rose-500'}
-        />
-        <span className="font-mono">
-          {recordingState.isRecording ? formatRecDuration(recordingState.durationSeconds) : 'REC'}
-        </span>
-      </button>
-
-      <button
-        type="button"
-        onClick={onCycleZoom}
-        className="w-12 min-h-[38px] rounded-xl bg-[#140f0c] border border-[#2a1e14] text-amber-300 text-[11px] font-black font-mono flex items-center justify-center active:scale-95"
-        title="Cycle Zoom (1x / 2x / 3x / 5x)"
-      >
-        {zoom >= 4.5 ? '5x' : zoom >= 2.5 ? '3x' : zoom >= 1.5 ? '2x' : '1x'}
-      </button>
-
-      {hasCamera && (
+      <div className="w-[72px] flex flex-col items-stretch gap-1.5 shrink-0">
+        {/* Primary LIVE / END Button */}
         <button
           type="button"
-          onClick={onFlipCamera}
-          className="w-12 min-h-[38px] rounded-xl bg-[#140f0c] border border-[#ff6b1a]/40 text-[#ff6b1a] flex items-center justify-center active:scale-95"
-          aria-label="Flip camera"
+          onClick={onToggleStreaming}
+          className={`w-full h-11 rounded-xl flex items-center justify-center gap-1 text-[10px] font-black uppercase shadow-lg active:scale-95 transition ${
+            isStreaming
+              ? 'bg-rose-600 text-white animate-pulse'
+              : 'bg-gradient-to-b from-[#ff6b1a] to-[#e8430a] text-white'
+          }`}
         >
-          <RotateCcw size={16} />
+          <Radio size={14} />
+          <span>{isStreaming ? 'END' : 'LIVE'}</span>
         </button>
-      )}
 
-      <button
-        type="button"
-        onClick={onToggleMicMute}
-        className={`w-12 min-h-[38px] rounded-xl border flex items-center justify-center active:scale-95 ${
-          micMuted
-            ? 'bg-rose-950/90 border-rose-500 text-rose-300'
-            : 'bg-[#140f0c] border-emerald-500/40 text-emerald-300'
-        }`}
-        aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
-      >
-        {micMuted ? <MicOff size={16} /> : <Mic size={16} />}
-      </button>
+        {/* Compact 2-Column Controls Grid (~156px total height — fits even iPhone SE landscape) */}
+        <div className="grid grid-cols-2 gap-1 w-full">
+          <button
+            type="button"
+            onClick={onToggleRecording}
+            className={`h-9 rounded-lg border flex flex-col items-center justify-center gap-0.5 text-[8px] font-bold active:scale-95 transition ${
+              recordingState.isRecording
+                ? 'bg-rose-600 border-rose-400 text-white'
+                : 'bg-[#140f0c] border-[#2a1e14] text-slate-200'
+            }`}
+            aria-label={recordingState.isRecording ? 'Stop recording' : 'Start recording'}
+          >
+            <Circle
+              size={10}
+              className={recordingState.isRecording ? 'fill-white text-white' : 'fill-rose-500 text-rose-500'}
+            />
+            <span className="font-mono leading-none">
+              {recordingState.isRecording ? formatRecDuration(recordingState.durationSeconds) : 'REC'}
+            </span>
+          </button>
 
-      <button
-        type="button"
-        onClick={onToggleSheet}
-        className={`w-12 min-h-[42px] rounded-xl border flex flex-col items-center justify-center gap-0.5 text-[9px] font-bold active:scale-95 ${
-          isSheetOpen
-            ? 'bg-[#e8430a]/25 border-[#ff6b1a] text-[#ff6b1a]'
-            : 'bg-[#140f0c] border-[#2a1e14] text-slate-200'
-        }`}
-      >
-        <Tv size={14} />
-        <span>Tools</span>
-      </button>
+          <button
+            type="button"
+            onClick={onToggleMicMute}
+            className={`h-9 rounded-lg border flex items-center justify-center active:scale-95 ${
+              micMuted
+                ? 'bg-rose-950/90 border-rose-500 text-rose-300'
+                : 'bg-[#140f0c] border-emerald-500/40 text-emerald-300'
+            }`}
+            aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
+          >
+            {micMuted ? <MicOff size={14} /> : <Mic size={14} />}
+          </button>
 
-      <button
-        type="button"
-        onClick={onOpenSettings}
-        className="w-12 min-h-[38px] rounded-xl bg-[#140f0c] border border-[#2a1e14] text-slate-300 flex items-center justify-center active:scale-95"
-        aria-label="Studio settings"
-      >
-        <Settings size={16} />
-      </button>
+          <button
+            type="button"
+            onClick={onCycleZoom}
+            className="h-9 rounded-lg bg-[#140f0c] border border-[#2a1e14] text-amber-300 text-[10px] font-black font-mono flex items-center justify-center active:scale-95"
+            title="Cycle Zoom (1x / 2x / 3x / 5x)"
+          >
+            {zoom >= 4.5 ? '5x' : zoom >= 2.5 ? '3x' : zoom >= 1.5 ? '2x' : '1x'}
+          </button>
+
+          {onToggleProCam && (
+            <button
+              type="button"
+              onClick={onToggleProCam}
+              className={`h-9 rounded-lg border flex items-center justify-center active:scale-95 ${
+                proCamOpen
+                  ? 'bg-[#e8430a] border-[#ff6b1a] text-white'
+                  : 'bg-[#140f0c] border-sky-500/40 text-sky-300'
+              }`}
+              aria-label="Pro Camera Controls"
+              title="Pro Camera Controls"
+            >
+              <Camera size={14} />
+            </button>
+          )}
+
+          {hasCamera && (
+            <button
+              type="button"
+              onClick={onFlipCamera}
+              className="h-9 rounded-lg bg-[#140f0c] border border-[#ff6b1a]/40 text-[#ff6b1a] flex items-center justify-center active:scale-95"
+              aria-label="Flip camera"
+              title="Flip camera"
+            >
+              <RotateCcw size={14} />
+            </button>
+          )}
+
+          {onTriggerInstantReplay && (
+            <button
+              type="button"
+              onClick={onTriggerInstantReplay}
+              className="h-9 rounded-lg bg-amber-950/70 border border-amber-500/40 text-amber-300 flex items-center justify-center active:scale-95"
+              aria-label="10s Instant Replay"
+              title="10s Instant Replay"
+            >
+              <Zap size={14} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleSheet}
+            className={`h-9 rounded-lg border flex flex-col items-center justify-center text-[8px] font-bold active:scale-95 ${
+              isSheetOpen
+                ? 'bg-[#e8430a]/25 border-[#ff6b1a] text-[#ff6b1a]'
+                : 'bg-[#140f0c] border-[#2a1e14] text-slate-200'
+            }`}
+            aria-label="Open Studio Tools"
+          >
+            <Tv size={12} />
+            <span className="leading-none mt-0.5">Tools</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="h-9 rounded-lg bg-[#140f0c] border border-[#2a1e14] text-slate-300 flex items-center justify-center active:scale-95"
+            aria-label="Studio settings"
+          >
+            <Settings size={14} />
+          </button>
+        </div>
+      </div>
     </aside>
+  );
+};
+
+interface PhoneLandscapeFloatingHudProps {
+  fps: number;
+  isStreaming: boolean;
+  isScoreboardConnected: boolean;
+  activeSceneName: string;
+  scenes: { id: string; name: string }[];
+  activeSceneId: string;
+  onSelectScene: (id: string) => void;
+  onOpenSettings: () => void;
+  onHideHud: () => void;
+}
+
+function getShortSceneLabel(name: string, id: string): string {
+  if (name.includes('Stadium') || name.includes('Scripps') || id.includes('scripps')) return 'Stadium Pill';
+  if (name.includes('Scorebug 2') || id.includes('nba2')) return 'Scorebug 2';
+  if (name.includes('Lower Third')) return 'Lower Third';
+  if (name.includes('Classic')) return 'Classic NBA';
+  if (name.includes('NBC')) return 'NBC Pro';
+  if (name.includes('Court') || name.includes('Camera')) return 'Court Only';
+  if (name.includes('—')) return name.split('—')[1].trim().replace(/Overlay/gi, '').trim();
+  return name;
+}
+
+export const PhoneLandscapeFloatingHud: React.FC<PhoneLandscapeFloatingHudProps> = ({
+  fps,
+  isStreaming,
+  isScoreboardConnected,
+  activeSceneName,
+  scenes,
+  activeSceneId,
+  onSelectScene,
+  onOpenSettings,
+  onHideHud,
+}) => {
+  const [sceneMenuOpen, setSceneMenuOpen] = useState(false);
+
+  return (
+    <>
+      {/* Top-Left Floating Pill: Brand + Live/FPS + 1-Tap Scene Switcher */}
+      <div className="fixed top-[calc(0.4rem+env(safe-area-inset-top))] left-[calc(0.5rem+env(safe-area-inset-left))] z-40 flex flex-col items-start gap-1 select-none">
+        <div className="flex items-center gap-1 bg-black/65 border border-white/15 rounded-full px-1.5 py-1 shadow-lg">
+          <Link href="/" className="shrink-0 flex items-center pl-0.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/hoop-culture-logo2.png" alt="Hoop Culture" className="w-5 h-5 object-contain" />
+          </Link>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider text-white"
+            title="Scoreboard Pairing Status"
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isStreaming
+                  ? 'bg-rose-500 animate-pulse'
+                  : isScoreboardConnected
+                    ? 'bg-emerald-400'
+                    : 'bg-amber-400'
+              }`}
+            />
+            <span>{isStreaming ? 'ON AIR' : `${fps} FPS`}</span>
+          </button>
+
+          <span className="h-3 w-px bg-white/15" />
+
+          <button
+            type="button"
+            onClick={() => setSceneMenuOpen((v) => !v)}
+            className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e8430a]/90 text-white text-[10px] font-bold active:scale-95"
+          >
+            <span className="max-w-[96px] truncate">{getShortSceneLabel(activeSceneName, activeSceneId)}</span>
+            <ChevronDown size={11} className={sceneMenuOpen ? 'rotate-180 transition' : 'transition'} />
+          </button>
+        </div>
+
+        {sceneMenuOpen && (
+          <div className="bg-[#0e0a08]/95 border border-[#3a2818] rounded-xl p-1.5 shadow-2xl flex flex-col gap-1 min-w-[160px] max-h-[60dvh] overflow-y-auto">
+            {scenes.map((sc) => {
+              const active = sc.id === activeSceneId;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectScene(sc.id);
+                    setSceneMenuOpen(false);
+                  }}
+                  className={`min-h-[34px] px-2.5 rounded-lg text-left text-[11px] font-bold flex items-center justify-between gap-2 transition ${
+                    active ? 'bg-[#e8430a] text-white' : 'text-slate-200 hover:bg-white/10'
+                  }`}
+                >
+                  <span className="truncate">{getShortSceneLabel(sc.name, sc.id)}</span>
+                  {active && <Check size={12} />}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Top-Right Floating Clean Viewfinder Button (clears Right Rail + Dynamic Island) */}
+      <button
+        type="button"
+        onClick={onHideHud}
+        className="fixed top-[calc(0.4rem+env(safe-area-inset-top))] z-40 px-2.5 py-1.5 rounded-full bg-black/65 border border-white/15 text-slate-100 text-[10px] font-bold flex items-center gap-1 shadow-lg active:scale-95"
+        style={{ right: 'calc(92px + env(safe-area-inset-right))' }}
+        title="Clean Viewfinder (Hide HUD)"
+      >
+        <EyeOff size={12} />
+        <span>HUD</span>
+      </button>
+    </>
   );
 };
 

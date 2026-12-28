@@ -32,6 +32,7 @@ import {
   PhonePortraitCameraStrip,
   PhonePortraitBottomTabs,
   PhoneLandscapeRightRail,
+  PhoneLandscapeFloatingHud,
   PhoneHudRestorePill,
   PhoneMorePanel,
   PhoneStudioTab,
@@ -2194,6 +2195,15 @@ export default function StudioPage() {
     },
   };
 
+  const handleCycleZoom = useCallback(() => {
+    const steps = [1, 2, 3, 5];
+    setProCameraSettings((prev) => {
+      const current = prev.zoom || 1;
+      const next = steps.find((z) => z > current + 0.25) ?? 1;
+      return { ...prev, zoom: next, ...(next === 1 ? { panX: 0, panY: 0 } : {}) };
+    });
+  }, []);
+
   if (user && commissionerAccess.checked && !commissionerAccess.approved) {
     const statusMsg =
       commissionerAccess.status === 'brand_account'
@@ -2246,15 +2256,6 @@ export default function StudioPage() {
       </div>
     );
   }
-  const handleCycleZoom = useCallback(() => {
-    const steps = [1, 2, 3, 5];
-    setProCameraSettings((prev) => {
-      const current = prev.zoom || 1;
-      const next = steps.find((z) => z > current + 0.25) ?? 1;
-      return { ...prev, zoom: next, ...(next === 1 ? { panX: 0, panY: 0 } : {}) };
-    });
-  }, []);
-
   const renderScenePills = (compact = false) => (
     <div className={`flex items-center gap-1.5 overflow-x-auto no-scrollbar ${compact ? 'px-2 py-1' : 'px-2 sm:px-3 py-1'}`}>
       {scenes.map((sc) => {
@@ -2307,28 +2308,24 @@ export default function StudioPage() {
         style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
       />
 
-      {/* Top Header Bar: Phone Slim Bar vs Tablet/Fold/Desktop Streamlabs Top Bar */}
-      {isPhone ? (
-        (!isPhoneLandscape || !isPhoneHudHidden) && (
-          <PhoneTopBar
-            compact={isPhoneLandscape}
-            fps={fps}
-            isStreaming={isStreaming}
-            isScoreboardConnected={scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual'}
-            scoreboardSyncUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
-            micMuted={micMuted}
-            audioLevel={audioLevel}
-            recordingState={recordingState}
-            relayStats={relayStats}
-            onToggleMicMute={handleToggleMicMute}
-            onToggleRecording={handleToggleRecording}
-            onToggleStreaming={handleToggleStreaming}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-            isHudHidden={isPhoneHudHidden}
-            onToggleHudHidden={isPhoneLandscape ? () => setIsPhoneHudHidden((v) => !v) : undefined}
-          />
-        )
-      ) : (
+      {/* Top Header Bar: Phone Portrait Slim Bar vs Tablet/Fold/Desktop Streamlabs Top Bar (Landscape uses full-height floating HUD) */}
+      {isPhonePortrait ? (
+        <PhoneTopBar
+          compact={false}
+          fps={fps}
+          isStreaming={isStreaming}
+          isScoreboardConnected={scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual'}
+          scoreboardSyncUser={resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email)}
+          micMuted={micMuted}
+          audioLevel={audioLevel}
+          recordingState={recordingState}
+          relayStats={relayStats}
+          onToggleMicMute={handleToggleMicMute}
+          onToggleRecording={handleToggleRecording}
+          onToggleStreaming={handleToggleStreaming}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+      ) : !isPhoneLandscape ? (
         <StreamlabsTopBar
           hasCamera={hasCamera}
           hasAudio={hasAudio}
@@ -2368,12 +2365,16 @@ export default function StudioPage() {
           onToggleBottomPanelMode={() => setBottomPanelMode(bottomPanelMode === 'obs' ? 'streamlabs' : 'obs')}
           onTriggerInstantReplay={handleTriggerInstantReplay}
         />
-      )}
+      ) : null}
 
       {/* Main Studio Middle Zone: Preview Stage stays mounted in exact same tree position across all 3 modes */}
       <div
         className={`flex-1 min-h-0 flex overflow-hidden relative ${
-          isPhonePortrait ? 'flex-col' : isPhoneLandscape ? 'flex-row' : 'flex-col lg:flex-row'
+          isPhonePortrait
+            ? 'flex-col'
+            : isPhoneLandscape
+              ? 'flex-row pl-[env(safe-area-inset-left)]'
+              : 'flex-col lg:flex-row'
         }`}
       >
         {/* Main 16:9 Broadcast Stage Column */}
@@ -2494,6 +2495,7 @@ export default function StudioPage() {
               onSelectCameraResolution={handleSelectCameraResolutionStage}
               hideStageHeader={isPhone}
               compactPhonePortrait={isPhonePortrait}
+              isPhoneMode={isPhone}
               externalProCamOpen={isPhone ? proCamOpen : undefined}
               onExternalProCamToggle={isPhone ? setProCamOpen : undefined}
             />
@@ -2528,11 +2530,19 @@ export default function StudioPage() {
             </>
           )}
 
-          {/* Phone Landscape compact Scene Pills along bottom edge of viewfinder */}
+          {/* Phone Landscape Floating Minimal HUD (gives 100% height to the 16:9 court viewfinder) */}
           {isPhoneLandscape && !isPhoneHudHidden && (
-            <div className="w-full shrink-0 bg-[#080605]/95 border-t border-[#2a1e14] pl-[env(safe-area-inset-left)] pb-[env(safe-area-inset-bottom)]">
-              {renderScenePills(true)}
-            </div>
+            <PhoneLandscapeFloatingHud
+              fps={fps}
+              isStreaming={isStreaming}
+              isScoreboardConnected={scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual'}
+              activeSceneName={activeScene.name}
+              scenes={scenes}
+              activeSceneId={activeSceneId}
+              onSelectScene={handleSelectScene}
+              onOpenSettings={() => setIsSettingsOpen(true)}
+              onHideHud={() => setIsPhoneHudHidden(true)}
+            />
           )}
         </div>
 
@@ -2598,20 +2608,23 @@ export default function StudioPage() {
           </div>
         )}
 
-        {/* PHONE LANDSCAPE: Right Thumb Rail */}
+        {/* PHONE LANDSCAPE: Right Thumb Rail (safe-area additive width) */}
         {isPhoneLandscape && !isPhoneHudHidden && (
           <PhoneLandscapeRightRail
             hasCamera={hasCamera}
             isStreaming={isStreaming}
             micMuted={micMuted}
             zoom={proCameraSettings.zoom}
+            proCamOpen={proCamOpen}
             recordingState={recordingState}
             isSheetOpen={isPhoneSheetOpen}
             onToggleStreaming={handleToggleStreaming}
             onToggleRecording={handleToggleRecording}
             onCycleZoom={handleCycleZoom}
+            onToggleProCam={() => setProCamOpen((v) => !v)}
             onFlipCamera={handleFlipCamera}
             onToggleMicMute={handleToggleMicMute}
+            onTriggerInstantReplay={handleTriggerInstantReplay}
             onToggleSheet={() => setIsPhoneSheetOpen((v) => !v)}
             onOpenSettings={() => setIsSettingsOpen(true)}
           />
@@ -2624,7 +2637,7 @@ export default function StudioPage() {
               className="flex-1 bg-black/50"
               onClick={() => setIsPhoneSheetOpen(false)}
             />
-            <div className="w-[360px] max-w-[82vw] h-full bg-[#100d0a] border-l border-[#3a2818] shadow-2xl flex flex-col pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
+            <div className="w-[360px] max-w-[85vw] h-full bg-[#100d0a] border-l border-[#3a2818] shadow-2xl flex flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
               <div className="flex items-center justify-between gap-1 px-1.5 py-1 bg-[#080605] border-b border-[#2a1e14] overflow-x-auto no-scrollbar shrink-0">
                 {(
                   [
@@ -2948,8 +2961,8 @@ export default function StudioPage() {
 
       {/* Auth Modal */}
       {isAuthModalOpen && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-[#140f0c] border border-[#3a2818] rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
+        <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-3 pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <div className="bg-[#140f0c] border border-[#3a2818] rounded-2xl max-w-sm w-full max-h-[92dvh] overflow-y-auto p-5 sm:p-6 text-center shadow-2xl">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/hoop-culture-logo2.png" alt="Hoop Culture" className="h-14 w-auto object-contain mx-auto mb-3 drop-shadow-lg" />
             <h3 className="text-lg font-black text-[#f2ede8] uppercase tracking-wide">

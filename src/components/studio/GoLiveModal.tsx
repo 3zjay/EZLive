@@ -595,8 +595,8 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 z-50 select-none">
-      <div className="bg-[#0f141f] border border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden text-xs">
+    <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-3 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] z-50 select-none">
+      <div className="bg-[#0f141f] border border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-2xl max-h-[94dvh] flex flex-col shadow-2xl overflow-hidden text-xs">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-slate-800 bg-[#090d16] flex items-center justify-between">
           <div className="flex items-center gap-2.5">

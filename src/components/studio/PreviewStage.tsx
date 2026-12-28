@@ -60,6 +60,7 @@ interface PreviewStageProps {
   // Optional phone-only overrides (Tablet/Fold/Desktop leave these unset)
   hideStageHeader?: boolean;
   compactPhonePortrait?: boolean;
+  isPhoneMode?: boolean;
   externalProCamOpen?: boolean;
   onExternalProCamToggle?: (open: boolean) => void;
 }
@@ -90,6 +91,7 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
   onSelectCameraResolution,
   hideStageHeader = false,
   compactPhonePortrait = false,
+  isPhoneMode = false,
   externalProCamOpen,
   onExternalProCamToggle,
 }) => {
@@ -445,12 +447,21 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
       )}
 
       {/* Centered 16:9 Stage Viewport Wrapper */}
-      <div className={compactPhonePortrait ? 'w-full flex items-center justify-center overflow-hidden' : 'flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden'}>
-      {/* 16:9 Stage Viewport Container — Responsive for Phone, iPad & Desktop */}
+      <div
+        className={
+          compactPhonePortrait
+            ? 'w-full flex items-center justify-center overflow-hidden'
+            : 'flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden'
+        }
+        style={compactPhonePortrait ? undefined : { containerType: 'size' }}
+      >
+      {/* 16:9 Stage Viewport Container — Exact 16:9 via container query on iOS Safari landscape, iPad & Desktop */}
       <div
         ref={stageBoxRef}
-        className={`relative aspect-video w-full max-w-full max-h-full flex items-center justify-center bg-slate-950 shadow-2xl touch-none overflow-hidden ${
-          compactPhonePortrait ? 'rounded-none border-b border-[#2a1e14]' : 'rounded-lg border border-[#2a1e14]'
+        className={`relative flex items-center justify-center bg-slate-950 shadow-2xl touch-none overflow-hidden ${
+          compactPhonePortrait
+            ? 'aspect-video w-full rounded-none border-b border-[#2a1e14]'
+            : 'w-[min(100cqw,calc(100cqh*16/9))] h-[min(100cqh,calc(100cqw*9/16))] rounded-lg border border-[#2a1e14]'
         }`}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -637,7 +648,11 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
         {showProCamDrawer && proCameraSettings && onUpdateProCamera && (
           <div
             onClick={(e) => e.stopPropagation()}
-            className="fixed inset-x-2 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-50 max-h-[62dvh] sm:inset-x-auto sm:bottom-auto sm:absolute sm:top-2 sm:right-3 sm:z-40 sm:w-96 sm:max-h-[88%] overflow-y-auto bg-[#0e0a08]/95 border border-[#3a2818] rounded-2xl p-3.5 text-slate-100 shadow-2xl space-y-3"
+            className={
+              isPhoneMode
+                ? 'fixed inset-x-2 top-[calc(0.5rem+env(safe-area-inset-top))] bottom-[calc(0.5rem+env(safe-area-inset-bottom))] sm:left-auto sm:right-[calc(0.5rem+env(safe-area-inset-right))] sm:w-[360px] z-[60] overflow-y-auto bg-[#0e0a08]/95 border border-[#3a2818] rounded-2xl p-3.5 text-slate-100 shadow-2xl space-y-3'
+                : 'absolute top-2 right-2 sm:right-3 z-40 w-80 sm:w-96 max-h-[88%] overflow-y-auto bg-[#0e0a08]/95 border border-[#3a2818] rounded-2xl p-3.5 text-slate-100 shadow-2xl space-y-3'
+            }
           >
             <div className="flex items-center justify-between border-b border-[#2a1e14] pb-2">
               <div className="flex items-center gap-2">

@@ -18,12 +18,13 @@ html, body {
   width: 100%;
   background-color: #080605;
   color: #f2ede8;
+  overscroll-behavior: none;
   -webkit-overflow-scrolling: touch;
   -webkit-touch-callout: none;
 }
 
-/* Prevent iOS Safari auto-zoom when tapping inputs/selects on phones */
-@media (max-width: 639px) {
+/* Prevent iOS Safari auto-zoom when tapping inputs/selects on phones (portrait & landscape) */
+@media (max-width: 639px), (max-height: 520px) and (pointer: coarse) {
   input, select, textarea {
     font-size: 16px !important;
   }
