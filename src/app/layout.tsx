@@ -12,8 +12,8 @@ export const metadata: Metadata = {
     title: "Hoop Culture Broadcast Studio",
   },
   icons: {
-    icon: "/hoop-culture-logo2.png",
-    apple: "/hoop-culture-logo2.png",
+    icon: "/hc-live-app-icon.png",
+    apple: "/hc-live-app-icon.png",
   },
 };
 

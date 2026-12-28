@@ -1,7 +1,7 @@
 // 🏀 Hoop Culture Broadcast Studio — Version & Build Configuration
 
 export const APP_VERSION = '1.2.0';
-export const APP_BUILD = 12;
+export const APP_BUILD = 13;
 export const APP_RELEASE_NAME = 'Hoop Culture Broadcast Studio v1.2.0';
 export const APP_RELEASE_DATE = 'November 2026';
 export const APP_FULL_VERSION = `v${APP_VERSION} (Build ${APP_BUILD})`;
