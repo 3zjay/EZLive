@@ -708,12 +708,14 @@ export class VideoCompositor {
 
   /**
    * Builds a dedicated live streaming MediaStream isolated from preview/replay resets.
-   * Prefers a cloned hardware mic track when no WebRTC guest audio is live so Safari Web Audio
-   * suspension can never strip the audio track out of Facebook Live / YouTube broadcasts.
+   * Uses the original live hardware mic track directly (no .clone()) when no WebRTC guest audio
+   * is active, avoiding an iOS Safari WebKit bug where cloned mic tracks emit zero audio samples
+   * inside MediaRecorder.
    */
   public createLiveStream(micStream?: MediaStream | null): {
     stream: MediaStream;
     hasAudio: boolean;
+    audioDebug: string;
     cleanup: () => void;
   } {
     if (micStream !== undefined) {
@@ -743,24 +745,25 @@ export class VideoCompositor {
     );
 
     let liveAudioTrack: MediaStreamTrack | null = null;
-    let ownsClonedMic = false;
+    let ownsAudioTrack = false;
+    let audioDebug = 'none';
 
     if (!hasLiveGuestAudio && liveMicTrack) {
-      const clonedMic = liveMicTrack.clone();
-      clonedMic.enabled = !this.isMicMuted && (this.micVolumePercent ?? 100) > 0;
-      this.liveClonedMicTrack = clonedMic;
-      liveAudioTrack = clonedMic;
-      ownsClonedMic = true;
+      liveMicTrack.enabled = !this.isMicMuted && (this.micVolumePercent ?? 100) > 0;
+      liveAudioTrack = liveMicTrack;
+      ownsAudioTrack = false;
+      audioDebug = `direct:${liveMicTrack.readyState}:en=${liveMicTrack.enabled}:muted=${this.isMicMuted}`;
     } else {
       const mixedTrack = this.ensureLiveAudioDestination();
       if (mixedTrack) {
         liveAudioTrack = mixedTrack.clone();
+        ownsAudioTrack = true;
+        audioDebug = `webaudio:${liveAudioTrack.readyState}:guest=${hasLiveGuestAudio}`;
       } else if (liveMicTrack) {
-        const clonedMic = liveMicTrack.clone();
-        clonedMic.enabled = !this.isMicMuted && (this.micVolumePercent ?? 100) > 0;
-        this.liveClonedMicTrack = clonedMic;
-        liveAudioTrack = clonedMic;
-        ownsClonedMic = true;
+        liveMicTrack.enabled = !this.isMicMuted && (this.micVolumePercent ?? 100) > 0;
+        liveAudioTrack = liveMicTrack;
+        ownsAudioTrack = false;
+        audioDebug = `direct-fallback:${liveMicTrack.readyState}:en=${liveMicTrack.enabled}`;
       }
     }
 
@@ -772,15 +775,16 @@ export class VideoCompositor {
     return {
       stream: new MediaStream(tracks),
       hasAudio,
+      audioDebug,
       cleanup: () => {
         try {
           videoTrack?.stop();
         } catch {}
-        if (liveAudioTrack) {
+        if (ownsAudioTrack && liveAudioTrack) {
           try {
             liveAudioTrack.stop();
           } catch {}
-          if (ownsClonedMic && this.liveClonedMicTrack === liveAudioTrack) {
+          if (this.liveClonedMicTrack === liveAudioTrack) {
             this.liveClonedMicTrack = null;
           }
         }

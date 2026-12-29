@@ -111,6 +111,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
   const { user, profile, saveSessionState } = useAuth();
   const [ytStatusMsg, setYtStatusMsg] = useState<string>('');
   const [cloudSavedFlash, setCloudSavedFlash] = useState<boolean>(false);
+  const [isLaunching, setIsLaunching] = useState<boolean>(false);
 
   // Stream Details
   const defaultTitle =
@@ -369,6 +370,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setIsLaunching(false);
 
     let isMounted = true;
     const relayUrl =
@@ -547,7 +549,8 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
   };
 
   const handleConfirm = () => {
-    if (!hasAtLeastOneDestination) return;
+    if (!hasAtLeastOneDestination || isLaunching) return;
+    setIsLaunching(true);
 
     const cleanedKey = cleanInitialKey(fbKey.trim());
 
@@ -1354,9 +1357,9 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={!hasAtLeastOneDestination}
+            disabled={!hasAtLeastOneDestination || isLaunching}
             className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black tracking-wide transition shadow-lg active:scale-95 ${
-              hasAtLeastOneDestination
+              hasAtLeastOneDestination && !isLaunching
                 ? isDualStream
                   ? 'bg-gradient-to-r from-blue-600 via-orange-500 to-red-600 hover:opacity-95 text-white shadow-orange-950/40'
                   : 'bg-gradient-to-r from-[#ff6b1a] to-[#e8430a] hover:from-[#ff8533] hover:to-[#ff5714] text-white shadow-[#e8430a]/40'
@@ -1365,13 +1368,15 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
           >
             <Radio size={14} />
             <span>
-              {!hasAtLeastOneDestination
-                ? 'Select a Destination & Enter Key'
-                : isDualStream
-                  ? `🚀 GO LIVE TO BOTH (${selectedPage ? selectedPage.name : 'PAGE'} + YT @ ${selectedPresetObj.badge})`
-                  : fbEnabled
-                    ? `🚀 GO LIVE TO ${selectedPage ? selectedPage.name.toUpperCase() : 'FACEBOOK PAGE'} (@ ${selectedPresetObj.badge})`
-                    : `🚀 GO LIVE TO YOUTUBE (@ ${selectedPresetObj.badge})`}
+              {isLaunching
+                ? 'STARTING BROADCAST...'
+                : !hasAtLeastOneDestination
+                  ? 'Select a Destination & Enter Key'
+                  : isDualStream
+                    ? `🚀 GO LIVE TO BOTH (${selectedPage ? selectedPage.name : 'PAGE'} + YT @ ${selectedPresetObj.badge})`
+                    : fbEnabled
+                      ? `🚀 GO LIVE TO ${selectedPage ? selectedPage.name.toUpperCase() : 'FACEBOOK PAGE'} (@ ${selectedPresetObj.badge})`
+                      : `🚀 GO LIVE TO YOUTUBE (@ ${selectedPresetObj.badge})`}
             </span>
           </button>
         </div>

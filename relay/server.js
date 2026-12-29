@@ -134,11 +134,13 @@ wss.on('connection', (ws, req) => {
   }
 
   const isH264 = url.searchParams.get('isH264') === '1';
-  const hasAudio = url.searchParams.get('hasAudio') !== '0';
+  const clientHasAudio = url.searchParams.get('hasAudio') !== '0';
+  const clientMime = url.searchParams.get('mime') || 'unknown';
+  const audioInfo = url.searchParams.get('audioInfo') || 'unknown';
 
   const destinationSummary = destinations.map((d) => `${d.name} (${d.maskedKey})`).join(' + ');
   addLog(`📡 Configured ${destinations.length} destination(s): ${destinationSummary}`);
-  addLog(`⚙️ Stream Profile: ${targetBitrate} kbps @ ${streamFps}fps (2s GOP) | Mode: ${isH264 ? '⚡ Zero-CPU Hardware Passthrough (-c:v copy)' : 'Software Transcode (libx264)'} | Audio: ${hasAudio ? 'Client AAC/Opus' : 'Silent Fallback (anullsrc)'}`);
+  addLog(`⚙️ Stream Profile: ${targetBitrate} kbps @ ${streamFps}fps (2s GOP) | Mode: ${isH264 ? '⚡ Zero-CPU Hardware Passthrough (-c:v copy)' : 'Software Transcode (libx264)'} | mime=${clientMime} | clientHasAudio=${clientHasAudio} | audioInfo=${audioInfo}`);
 
   // When client sends hardware H.264 (from iPad/Fold/Chrome hardware encoder):
   // Passthrough copy uses ~0% CPU on Render and guarantees full real-time speed (speed=1.0x-1.02x) with zero lag!
@@ -157,128 +159,142 @@ wss.on('connection', (ws, req) => {
         '-r', String(streamFps),
       ];
 
-  // Construct FFmpeg arguments with monotonic timestamp regeneration, guaranteed audio track & drift-free muxing
-  const silentAudioInputArgs = hasAudio
-    ? []
-    : ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100'];
-
-  const audioMapArgs = hasAudio
-    ? ['-map', '0:v:0', '-map', '0:a:0?']
-    : ['-map', '0:v:0', '-map', '1:a:0', '-shortest'];
-
-  const baseFfmpegArgs = [
-    '-fflags', '+genpts+discardcorrupt',
-    '-analyzeduration', '2000000',
-    '-probesize', '2000000',
-    '-i', 'pipe:0',
-    ...silentAudioInputArgs,
-    ...videoConfigArgs,
-    // Audio: Normalized AAC stereo with automatic drift compensation & large mux queue
-    '-c:a', 'aac',
-    '-b:a', '128k',
-    '-ar', '44100',
-    '-ac', '2',
-    '-af', 'aresample=async=1000',
-    '-max_muxing_queue_size', '4096',
-  ];
-
-  let ffmpegArgs = [];
-  if (destinations.length === 1) {
-    // Single Destination: Direct FLV output
-    ffmpegArgs = [
-      ...baseFfmpegArgs,
-      ...audioMapArgs,
-      '-avoid_negative_ts', 'make_zero',
-      '-flags', '+global_header',
-      '-f', 'flv',
-      '-flvflags', 'no_duration_filesize',
-      destinations[0].url,
-    ];
-  } else {
-    // Dual Stream (Facebook + YouTube): Parallel tee muxer
-    // Uses onfail=ignore so a hiccup on one platform does NOT disconnect the other
-    const teeOutputs = destinations
-      .map((d) => `[f=flv:flvflags=no_duration_filesize:onfail=ignore]${d.url}`)
-      .join('|');
-
-    ffmpegArgs = [
-      ...baseFfmpegArgs,
-      ...audioMapArgs,
-      '-avoid_negative_ts', 'make_zero',
-      '-flags', '+global_header',
-      '-f', 'tee',
-      teeOutputs,
-    ];
+  // Acknowledge connection immediately; probe first real binary chunk to verify actual container audio track
+  if (ws.readyState === ws.OPEN) {
+    ws.send(JSON.stringify({ type: 'STATUS', status: 'ready', message: 'Relay online, awaiting first media chunk' }));
   }
 
   let ffmpeg = null;
-  try {
-    ffmpeg = spawn('ffmpeg', ffmpegArgs);
-    addLog('🚀 FFmpeg process spawned successfully');
-  } catch (err) {
-    addLog(`❌ Failed to spawn ffmpeg: ${err.message}`);
-    ws.close(1011, 'FFmpeg spawn error');
-    return;
-  }
-
-  // Acknowledge connection to client
-  if (ws.readyState === ws.OPEN) {
-    ws.send(JSON.stringify({ type: 'STATUS', status: 'ready', message: 'Relay online and FFmpeg active' }));
-  }
-
+  let ffmpegStarted = false;
+  let closed = false;
+  const pendingChunks = [];
   let bytesReceived = 0;
   let lastHeartbeatTime = Date.now();
-
-  ffmpeg.stdin.on('error', (err) => {
-    addLog(`⚠️ FFmpeg stdin error: ${err.message}`);
-  });
-
-  ffmpeg.stdout.on('data', () => {});
-
   let lastStatsLogTime = 0;
-  ffmpeg.stderr.on('data', (data) => {
-    const msg = data.toString();
-    const trimmed = msg.trim();
 
-    if (trimmed.includes('fps=') || trimmed.includes('speed=')) {
-      const now = Date.now();
-      if (now - lastStatsLogTime >= 8000) {
-        lastStatsLogTime = now;
-        const lastLine = trimmed.split('\n').pop();
-        addLog(`[FFmpeg Progress] ${lastLine}`);
-      }
-      if (ws.readyState === ws.OPEN) {
-        ws.send(JSON.stringify({ type: 'FFMPEG_STATS', message: trimmed }));
-      }
+  function spawnFfmpegWithAudioMode(useClientAudio) {
+    const silentAudioInputArgs = useClientAudio
+      ? []
+      : ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100'];
+
+    const audioMapArgs = useClientAudio
+      ? ['-map', '0:v:0', '-map', '0:a:0']
+      : ['-map', '0:v:0', '-map', '1:a:0', '-shortest'];
+
+    const baseFfmpegArgs = [
+      '-fflags', '+genpts+discardcorrupt',
+      '-analyzeduration', '2000000',
+      '-probesize', '2000000',
+      '-i', 'pipe:0',
+      ...silentAudioInputArgs,
+      ...videoConfigArgs,
+      // Audio: Normalized AAC stereo with automatic drift compensation & large mux queue
+      '-c:a', 'aac',
+      '-b:a', '128k',
+      '-ar', '44100',
+      '-ac', '2',
+      '-af', 'aresample=async=1000',
+      '-max_muxing_queue_size', '4096',
+    ];
+
+    let ffmpegArgs = [];
+    if (destinations.length === 1) {
+      ffmpegArgs = [
+        ...baseFfmpegArgs,
+        ...audioMapArgs,
+        '-avoid_negative_ts', 'make_zero',
+        '-flags', '+global_header',
+        '-f', 'flv',
+        '-flvflags', 'no_duration_filesize',
+        destinations[0].url,
+      ];
     } else {
-      addLog(`[FFmpeg] ${trimmed}`);
-      if (trimmed.includes('error') || trimmed.includes('Error') || trimmed.includes('failed') || trimmed.includes('Failed')) {
+      const teeOutputs = destinations
+        .map((d) => `[f=flv:flvflags=no_duration_filesize:onfail=ignore]${d.url}`)
+        .join('|');
+
+      ffmpegArgs = [
+        ...baseFfmpegArgs,
+        ...audioMapArgs,
+        '-avoid_negative_ts', 'make_zero',
+        '-flags', '+global_header',
+        '-f', 'tee',
+        teeOutputs,
+      ];
+    }
+
+    try {
+      ffmpeg = spawn('ffmpeg', ffmpegArgs);
+      addLog(`🚀 FFmpeg spawned | Audio Source: ${useClientAudio ? 'Client Mic/Guest Stream' : 'Injected Silent Stereo AAC (anullsrc)'}`);
+    } catch (err) {
+      addLog(`❌ Failed to spawn ffmpeg: ${err.message}`);
+      ws.close(1011, 'FFmpeg spawn error');
+      return;
+    }
+
+    ffmpeg.stdin.on('error', (err) => {
+      addLog(`⚠️ FFmpeg stdin error: ${err.message}`);
+    });
+
+    ffmpeg.stdout.on('data', () => {});
+
+    ffmpeg.stderr.on('data', (data) => {
+      const msg = data.toString();
+      const trimmed = msg.trim();
+
+      if (trimmed.includes('fps=') || trimmed.includes('speed=')) {
+        const now = Date.now();
+        if (now - lastStatsLogTime >= 8000) {
+          lastStatsLogTime = now;
+          const lastLine = trimmed.split('\n').pop();
+          addLog(`[FFmpeg Progress] ${lastLine}`);
+        }
         if (ws.readyState === ws.OPEN) {
-          ws.send(JSON.stringify({ type: 'FFMPEG_ERROR', message: trimmed }));
+          ws.send(JSON.stringify({ type: 'FFMPEG_STATS', message: trimmed }));
+        }
+      } else {
+        addLog(`[FFmpeg] ${trimmed}`);
+        if (trimmed.includes('error') || trimmed.includes('Error') || trimmed.includes('failed') || trimmed.includes('Failed')) {
+          if (ws.readyState === ws.OPEN) {
+            ws.send(JSON.stringify({ type: 'FFMPEG_ERROR', message: trimmed }));
+          }
+        }
+      }
+    });
+
+    ffmpeg.on('close', (code) => {
+      addLog(`⏹️ FFmpeg process closed with code ${code}`);
+      if (ws.readyState === ws.OPEN) {
+        ws.send(JSON.stringify({
+          type: 'FFMPEG_EXIT',
+          code,
+          message: code === 0 ? 'Stream ended normally' : `FFmpeg terminated (exit code ${code})`,
+          recentLogs: recentLogs.slice(-5),
+        }));
+        ws.close(1000, `FFmpeg exited (${code})`);
+      }
+    });
+
+    ffmpeg.on('error', (err) => {
+      addLog(`❌ FFmpeg process error: ${err.message}`);
+    });
+
+    // Flush buffered initial chunk(s) so zero frames are dropped
+    for (const buf of pendingChunks) {
+      if (ffmpeg.stdin && ffmpeg.stdin.writable) {
+        try {
+          ffmpeg.stdin.write(buf);
+        } catch (e) {
+          addLog(`Error writing buffered chunk to FFmpeg stdin: ${e.message}`);
         }
       }
     }
-  });
-
-  ffmpeg.on('close', (code) => {
-    addLog(`⏹️ FFmpeg process closed with code ${code}`);
-    if (ws.readyState === ws.OPEN) {
-      ws.send(JSON.stringify({
-        type: 'FFMPEG_EXIT',
-        code,
-        message: code === 0 ? 'Stream ended normally' : `FFmpeg terminated (exit code ${code})`,
-        recentLogs: recentLogs.slice(-5),
-      }));
-      ws.close(1000, `FFmpeg exited (${code})`);
-    }
-  });
-
-  ffmpeg.on('error', (err) => {
-    addLog(`❌ FFmpeg process error: ${err.message}`);
-  });
+    pendingChunks.length = 0;
+  }
 
   ws.on('message', (chunk) => {
-    bytesReceived += chunk.length;
+    const chunkBuf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    bytesReceived += chunkBuf.length;
 
     // Send periodic telemetry back to mobile client every 3 seconds
     const now = Date.now();
@@ -293,17 +309,36 @@ wss.on('connection', (ws, req) => {
       }
     }
 
+    if (!ffmpegStarted) {
+      ffmpegStarted = true;
+      const isMp4 = chunkBuf.includes('ftyp') || chunkBuf.includes('moov');
+      const containerHasAudio =
+        chunkBuf.includes('soun') ||
+        chunkBuf.includes('mp4a') ||
+        chunkBuf.includes('A_OPUS') ||
+        chunkBuf.includes('A_AAC') ||
+        chunkBuf.includes('A_VORBIS');
+      addLog(`🔍 Probed first chunk (${chunkBuf.length} B): container=${isMp4 ? 'MP4' : 'WebM/Other'} | headerHasAudio=${containerHasAudio} | clientHasAudio=${clientHasAudio}`);
+      pendingChunks.push(chunkBuf);
+      spawnFfmpegWithAudioMode(containerHasAudio);
+      return;
+    }
+
     if (ffmpeg && ffmpeg.stdin && ffmpeg.stdin.writable) {
       try {
-        ffmpeg.stdin.write(chunk);
+        ffmpeg.stdin.write(chunkBuf);
       } catch (e) {
         addLog(`Error writing to FFmpeg stdin: ${e.message}`);
       }
+    } else if (!closed) {
+      pendingChunks.push(chunkBuf);
     }
   });
 
   ws.on('close', () => {
+    closed = true;
     addLog(`🔌 Client disconnected. Total streamed: ${(bytesReceived / 1024 / 1024).toFixed(2)} MB`);
+    pendingChunks.length = 0;
     if (ffmpeg) {
       try {
         ffmpeg.stdin.end();

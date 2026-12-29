@@ -194,6 +194,7 @@ export default function StudioPage() {
   const streamingRecorderRef = useRef<MediaRecorder | null>(null);
   const liveStreamCleanupRef = useRef<(() => void) | null>(null);
   const isStreamingRef = useRef(false);
+  const isStartingLiveRef = useRef(false);
 
   // Go Live Setup Modal & Active Destination Telemetry
   const [isGoLiveModalOpen, setIsGoLiveModalOpen] = useState(false);
@@ -258,16 +259,19 @@ export default function StudioPage() {
         (typeof window !== 'undefined' ? localStorage.getItem('hc_relay_url') || '' : '') ||
         'https://ezlive-relay.onrender.com';
 
+      // Close any existing orphaned relay/MediaRecorder before opening a fresh broadcast
+      stopRelayPipeline();
+
       // Determine optimal browser MediaRecorder container & codec
       // Hardware H.264 is MANDATORY for zero-CPU passthrough copy on the cloud relay.
-      // iPad/Safari/iOS: video/mp4 (clean container ensures WebKit respects bitrate constraints)
-      // Android/Chrome/Edge: video/mp4 or video/webm;codecs=h264
+      // Prefer explicit H.264 + AAC before bare video/mp4 so WebKit muxes audio when supported.
       let mime = '';
       let isH264 = false;
       if (typeof MediaRecorder !== 'undefined') {
         const h264Priorities = [
-          'video/mp4',
           'video/mp4;codecs=avc1.64002A,mp4a.40.2',
+          'video/mp4;codecs=avc1,mp4a.40.2',
+          'video/mp4',
           'video/mp4;codecs=avc1',
           'video/webm;codecs=h264,opus',
           'video/webm;codecs=h264',
@@ -421,6 +425,8 @@ export default function StudioPage() {
       query.set('preset', 'ultrafast');
       query.set('isH264', isH264 ? '1' : '0');
       query.set('hasAudio', liveBundle.hasAudio ? '1' : '0');
+      query.set('mime', mime || 'default');
+      query.set('audioInfo', liveBundle.audioDebug || 'unknown');
 
       const wsUrl = `${wsProtocol}//${cleanRelay}/live?${query.toString()}`;
 
@@ -2400,6 +2406,11 @@ export default function StudioPage() {
     width?: number;
     height?: number;
   }) => {
+    if (isStartingLiveRef.current) {
+      return;
+    }
+    isStartingLiveRef.current = true;
+    try {
     // Unlock Web Audio synchronously inside the user tap gesture (before any await fetch) for iOS/iPadOS Safari
     compositorRef.current?.resumeAudio();
     setIsGoLiveModalOpen(false);
@@ -2558,6 +2569,9 @@ export default function StudioPage() {
 
     setIsStreaming(true);
     isStreamingRef.current = true;
+    } finally {
+      isStartingLiveRef.current = false;
+    }
   };
 
   const destinations: StreamDestinations = {
