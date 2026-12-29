@@ -305,9 +305,11 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
     }
   };
 
-  // Bandwidth & Quality (defaults to Full HD 1080p 60 FPS sports broadcast)
+  // Bandwidth & Quality (defaults to 720p on iPhone Safari for crash-free memory stability, 1080p60 on iPad/Fold/Desktop)
+  const isIphone =
+    typeof navigator !== 'undefined' && /iPhone|iPod/i.test(navigator.userAgent || '');
   const [qualityPreset, setQualityPreset] = useState<StreamBandwidthPreset>(
-    settings.bandwidthPreset || 'high_1080'
+    settings.bandwidthPreset || (isIphone ? 'balanced_720' : 'high_1080')
   );
   const selectedPresetObj = QUALITY_PRESETS.find((p) => p.id === qualityPreset) || QUALITY_PRESETS[0];
   const [bitrateCapKbps, setBitrateCapKbps] = useState<number>(selectedPresetObj.bitrateKbps);
@@ -1286,6 +1288,11 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
                   </button>
                 ))}
               </div>
+              {isIphone && (
+                <p className="text-[10px] text-amber-300/90 pt-0.5">
+                  iPhone Safari tip: <strong>720p (2.5–3.0 Mbps)</strong> gives the longest crash-free live sessions on iPhone.
+                </p>
+              )}
             </div>
           </div>
 

@@ -308,9 +308,25 @@ export default function StudioPage() {
         liveStreamCleanupRef.current = null;
       }
 
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const platform = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
+      const maxTouch = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+      const isIphone = /iPhone|iPod/i.test(ua);
+      const isIos = isIphone || /iPad/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
+
+      // Stop any background replay recorder on iOS so two MediaRecorders never compete for VideoToolbox/RAM
+      if (isIos) {
+        recorderRef.current?.stopReplayBuffer();
+      }
+
+      const effectiveStreamFps = isIphone ? Math.min(streamFps, 30) : streamFps;
+      const effectiveBitrateKbps = isIphone ? Math.min(bitrateKbps, 3500) : bitrateKbps;
+      const effectiveWidth = isIphone ? Math.min(streamWidth, 1280) : streamWidth;
+      const effectiveHeight = isIphone ? Math.min(streamHeight, 720) : streamHeight;
+
       if (compositorRef.current) {
-        compositorRef.current.setTargetFps(streamFps);
-        compositorRef.current.setStreamResolution(streamWidth, streamHeight);
+        compositorRef.current.setTargetFps(effectiveStreamFps);
+        compositorRef.current.setStreamResolution(effectiveWidth, effectiveHeight);
       }
 
       const liveBundle = compositorRef.current?.createLiveStream(mediaStreamRef.current);
@@ -420,8 +436,8 @@ export default function StudioPage() {
           query.set('rtmpsUrl', customRtmpUrl);
         }
       }
-      query.set('bitrate', String(bitrateKbps));
-      query.set('fps', String(streamFps));
+      query.set('bitrate', String(effectiveBitrateKbps));
+      query.set('fps', String(effectiveStreamFps));
       query.set('preset', 'ultrafast');
       query.set('isH264', isH264 ? '1' : '0');
       query.set('hasAudio', liveBundle.hasAudio ? '1' : '0');
@@ -437,11 +453,11 @@ export default function StudioPage() {
       ws.onopen = () => {
         const destLabel =
           fbKey && ytKey ? 'Facebook + YouTube (Dual Stream)' : fbKey ? 'Facebook Live' : 'YouTube Live';
-        console.log(`📡 Connected to EZLive Cloud Relay! Streaming canvas to ${destLabel} (${mime || 'default'}, ${streamFps}fps)...`);
+        console.log(`📡 Connected to EZLive Cloud Relay! Streaming canvas to ${destLabel} (${mime || 'default'}, ${effectiveStreamFps}fps, ${effectiveBitrateKbps}kbps)...`);
         setRelayStats((prev) => ({ ...prev, connected: true, status: 'streaming' }));
 
         try {
-          const targetVideoBps = Math.min(bitrateKbps, 5000) * 1000;
+          const targetVideoBps = Math.min(effectiveBitrateKbps, 5000) * 1000;
           const rec = new MediaRecorder(compositeStream, {
             ...(mime ? { mimeType: mime } : {}),
             bitsPerSecond: targetVideoBps + 128000,
@@ -449,14 +465,23 @@ export default function StudioPage() {
             audioBitsPerSecond: 128000,
           });
 
-          rec.ondataavailable = async (e) => {
+          // Zero-copy synchronous FIFO Blob send prevents out-of-order fMP4 chunks and ArrayBuffer GC spikes on iOS
+          rec.ondataavailable = (e) => {
             if (e.data && e.data.size > 0 && ws.readyState === WebSocket.OPEN) {
-              const buf = await e.data.arrayBuffer();
-              ws.send(buf);
+              if (ws.bufferedAmount > 8 * 1024 * 1024) {
+                console.warn('WebSocket backpressure high (>8MB), skipping chunk to protect device memory');
+                return;
+              }
+              ws.send(e.data);
             }
           };
 
-          rec.start(1000); // 1-second chunk interval for robust GOP boundaries
+          rec.onerror = (err) => {
+            console.error('Live MediaRecorder error:', err);
+            showStudioToast('Stream encoder hit an error — check mic/camera permissions', 'warn');
+          };
+
+          rec.start(isIos ? 2000 : 1000); // Match Safari native 2s GOP to reduce encoder overhead & RAM churn
           streamingRecorderRef.current = rec;
         } catch (recErr) {
           console.error('Failed to start MediaRecorder for streaming relay:', recErr);
@@ -1290,13 +1315,23 @@ export default function StudioPage() {
           } catch {}
         }
 
-        // Stop previous tracks and pause briefly (120ms) so Android Camera2 HAL cleanly releases the sensor on Fold/Ultra
+        // While live streaming, keep the existing mic audio track alive across Rear/Front flips so MediaRecorder never freezes!
+        const existingLiveAudio = mediaStreamRef.current?.getAudioTracks().find((t) => t.readyState === 'live') || null;
+        const preserveLiveAudio = Boolean(isStreamingRef.current && existingLiveAudio && !audioDevId);
+        const preservedAudioTrack = preserveLiveAudio ? existingLiveAudio : null;
+
+        // Stop previous tracks (video only when preserving live mic) and pause briefly (120ms) so Android Camera2 HAL cleanly releases the sensor on Fold/Ultra
         if (mediaStreamRef.current) {
           mediaStreamRef.current.getTracks().forEach((track) => {
+            if (preserveLiveAudio && track.kind === 'audio' && track === preservedAudioTrack) {
+              return;
+            }
             track.onended = null;
             track.stop();
           });
-          mediaStreamRef.current = null;
+          if (!preserveLiveAudio) {
+            mediaStreamRef.current = null;
+          }
           await new Promise((r) => setTimeout(r, 120));
         }
 
@@ -1353,25 +1388,27 @@ export default function StudioPage() {
               height: { ideal: targetH },
               frameRate: { ideal: is60fps ? 60 : 30 },
             },
-            audio: audioDevId
-              ? { deviceId: { ideal: audioDevId } }
-              : {
-                  echoCancellation: true,
-                  noiseSuppression: true,
-                  autoGainControl: true,
-                },
+            audio: preserveLiveAudio
+              ? false
+              : audioDevId
+                ? { deviceId: { ideal: audioDevId } }
+                : {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true,
+                  },
           });
         } catch (initialErr) {
           console.warn('Primary getUserMedia rejected, attempting universal fallback without audio constraints:', initialErr);
           try {
-            // Attempt 2: Video with ideal deviceId + simple audio
+            // Attempt 2: Video with ideal deviceId + simple audio (or video-only if preserving live audio)
             stream = await navigator.mediaDevices.getUserMedia({
               video: videoDevId
                 ? { deviceId: { ideal: videoDevId } }
                 : isMobileOrTablet
                   ? { facingMode: { ideal: facing } }
                   : true,
-              audio: true,
+              audio: preserveLiveAudio ? false : true,
             });
           } catch (audioErr) {
             console.warn('Audio+video rejected, attempting video-only mode:', audioErr);
@@ -1412,6 +1449,10 @@ export default function StudioPage() {
 
         if (!stream) {
           throw new Error('Unable to acquire media stream from device.');
+        }
+
+        if (preservedAudioTrack && preservedAudioTrack.readyState === 'live') {
+          stream = new MediaStream([...stream.getVideoTracks(), preservedAudioTrack]);
         }
 
         mediaStreamRef.current = stream;
@@ -2411,8 +2452,9 @@ export default function StudioPage() {
     }
     isStartingLiveRef.current = true;
     try {
-    // Unlock Web Audio synchronously inside the user tap gesture (before any await fetch) for iOS/iPadOS Safari
+    // Unlock Web Audio & Screen Wake Lock synchronously inside the user tap gesture (before any await fetch) for iOS/iPadOS Safari
     compositorRef.current?.resumeAudio();
+    requestWakeLock();
     setIsGoLiveModalOpen(false);
 
     let resolvedFbKey = config.facebookKey;

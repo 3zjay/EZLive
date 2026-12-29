@@ -124,6 +124,8 @@ export class VideoCompositor {
   private lastRenderFrameTime: number = 0;
 
   private isAndroidDevice: boolean = false;
+  private isIphone: boolean = false;
+  private isIosDevice: boolean = false;
   private basePreviewWidth: number = 1280;
   private basePreviewHeight: number = 720;
   private lastDrawnVideoTime: number = -1;
@@ -136,16 +138,21 @@ export class VideoCompositor {
     profile: PerformanceProfile = 'auto'
   ) {
     this.canvas = canvas;
-    this.isAndroidDevice =
-      typeof navigator !== 'undefined' &&
-      /Android|EZLiveAndroidApp/i.test(navigator.userAgent || '');
-    // desynchronized: true bypasses Android SurfaceFlinger triple-buffer latency for snappy camera preview
-    const context =
-      (canvas.getContext('2d', {
-        alpha: false,
-        desynchronized: true,
-      } as CanvasRenderingContext2DSettings) as CanvasRenderingContext2D | null) ||
-      canvas.getContext('2d', { alpha: false });
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+    const platform = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
+    const maxTouch = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+    this.isAndroidDevice = /Android|EZLiveAndroidApp/i.test(ua);
+    this.isIphone = /iPhone|iPod/i.test(ua);
+    this.isIosDevice =
+      this.isIphone || /iPad/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
+    // desynchronized: true is Android-only; on iOS Safari WebKit it can increase GPU Process memory pressure
+    const context = this.isAndroidDevice
+      ? (canvas.getContext('2d', {
+          alpha: false,
+          desynchronized: true,
+        } as CanvasRenderingContext2DSettings) as CanvasRenderingContext2D | null) ||
+        canvas.getContext('2d', { alpha: false })
+      : canvas.getContext('2d', { alpha: false });
     if (!context) {
       throw new Error('Failed to obtain 2D rendering context from canvas');
     }
@@ -286,6 +293,14 @@ export class VideoCompositor {
       this.renderWidth = 1280;
       this.renderHeight = 720;
       this.targetFps = 60;
+      this.lowCpuMode = true;
+    } else if (this.isIphone) {
+      // iPhone Safari WebKit memory guard: 720p @ 30 FPS with shadowBlur disabled avoids Jetsam OOM kills
+      this.basePreviewWidth = 1280;
+      this.basePreviewHeight = 720;
+      this.renderWidth = 1280;
+      this.renderHeight = 720;
+      this.targetFps = 30;
       this.lowCpuMode = true;
     } else if (resolved === 'lite') {
       // Lite / Eco Mode: 720p @ 30 FPS, no expensive canvas shadow blurs, single-pass render
@@ -722,12 +737,35 @@ export class VideoCompositor {
       this.hostMicStream = micStream;
     }
 
+    const prevLowCpu = this.lowCpuMode;
+    const prevSmooth = this.previewCtx.imageSmoothingQuality;
+    const prevW = this.renderWidth;
+    const prevH = this.renderHeight;
+    const prevFps = this.targetFps;
+
+    // Prevent iOS WebKit GPU Process pixel-buffer backlog & CoreGraphics shadowBlur VRAM spikes while live
+    if (this.isIosDevice) {
+      this.lowCpuMode = true;
+      this.previewCtx.imageSmoothingQuality = 'low';
+    }
+    if (this.isIphone) {
+      this.targetFps = 30;
+      if (this.renderWidth > 1280 || this.renderHeight > 720) {
+        this.renderWidth = 1280;
+        this.renderHeight = 720;
+        if (this.canvas) {
+          this.canvas.width = 1280;
+          this.canvas.height = 720;
+        }
+      }
+    }
+
     const canvasWithCapture = this.canvas as HTMLCanvasElement & {
       captureStream?(fps?: number): MediaStream;
       mozCaptureStream?(fps?: number): MediaStream;
     };
 
-    const streamFps = this.targetFps || 60;
+    const streamFps = this.isIphone ? 30 : this.targetFps || 60;
     const canvasStream = canvasWithCapture.captureStream
       ? canvasWithCapture.captureStream(streamFps)
       : canvasWithCapture.mozCaptureStream
@@ -786,6 +824,17 @@ export class VideoCompositor {
           } catch {}
           if (this.liveClonedMicTrack === liveAudioTrack) {
             this.liveClonedMicTrack = null;
+          }
+        }
+        this.lowCpuMode = prevLowCpu;
+        this.previewCtx.imageSmoothingQuality = prevSmooth;
+        this.targetFps = prevFps;
+        if (this.renderWidth !== prevW || this.renderHeight !== prevH) {
+          this.renderWidth = prevW;
+          this.renderHeight = prevH;
+          if (this.canvas) {
+            this.canvas.width = prevW;
+            this.canvas.height = prevH;
           }
         }
       },

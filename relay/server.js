@@ -169,8 +169,33 @@ wss.on('connection', (ws, req) => {
   let closed = false;
   const pendingChunks = [];
   let bytesReceived = 0;
+  let lastChunkTime = Date.now();
   let lastHeartbeatTime = Date.now();
   let lastStatsLogTime = 0;
+  let isAlive = true;
+
+  // 15s ping/pong watchdog immediately reaps dead clients (e.g., iOS Jetsam crash without TCP FIN) so FFmpeg doesn't hang
+  ws.on('pong', () => {
+    isAlive = true;
+  });
+  const pingInterval = setInterval(() => {
+    if (closed || ws.readyState !== ws.OPEN) {
+      clearInterval(pingInterval);
+      return;
+    }
+    if (!isAlive) {
+      addLog(`💀 Client stopped responding to ping (idle ${Math.round((Date.now() - lastChunkTime) / 1000)}s) — terminating zombie stream`);
+      clearInterval(pingInterval);
+      try {
+        ws.terminate();
+      } catch {}
+      return;
+    }
+    isAlive = false;
+    try {
+      ws.ping();
+    } catch {}
+  }, 15000);
 
   function spawnFfmpegWithAudioMode(useClientAudio) {
     const silentAudioInputArgs = useClientAudio
@@ -247,7 +272,9 @@ wss.on('connection', (ws, req) => {
         if (now - lastStatsLogTime >= 8000) {
           lastStatsLogTime = now;
           const lastLine = trimmed.split('\n').pop();
-          addLog(`[FFmpeg Progress] ${lastLine}`);
+          const rxMb = (bytesReceived / 1024 / 1024).toFixed(2);
+          const idleSec = Math.round((Date.now() - lastChunkTime) / 1000);
+          addLog(`[FFmpeg Progress] ${lastLine} | rx=${rxMb}MB idle=${idleSec}s`);
         }
         if (ws.readyState === ws.OPEN) {
           ws.send(JSON.stringify({ type: 'FFMPEG_STATS', message: trimmed }));
@@ -295,6 +322,8 @@ wss.on('connection', (ws, req) => {
   ws.on('message', (chunk) => {
     const chunkBuf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     bytesReceived += chunkBuf.length;
+    lastChunkTime = Date.now();
+    isAlive = true;
 
     // Send periodic telemetry back to mobile client every 3 seconds
     const now = Date.now();
@@ -337,6 +366,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     closed = true;
+    clearInterval(pingInterval);
     addLog(`🔌 Client disconnected. Total streamed: ${(bytesReceived / 1024 / 1024).toFixed(2)} MB`);
     pendingChunks.length = 0;
     if (ffmpeg) {
