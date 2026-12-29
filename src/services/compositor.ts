@@ -2795,11 +2795,7 @@ export class VideoCompositor {
     ctx.font = "900 18px 'Barlow Condensed', sans-serif";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(
-      pack.isSoloBrand ? 'LIVE PODCAST  •  BROADCAST INTRO' : 'LIVE  •  GOING LIVE',
-      width / 2 + 12,
-      pillY + pillH / 2 + 1
-    );
+    ctx.fillText('LIVE  •  GOING LIVE', width / 2 + 12, pillY + pillH / 2 + 1);
 
     // Eyebrow rule
     const eyebrowY = 185;
@@ -2848,10 +2844,14 @@ export class VideoCompositor {
       }
 
       // Clean headline + animated progress bar
-      const headline = (source.headline && source.headline.toUpperCase() !== 'GOING LIVE'
-        ? source.headline
-        : 'PODCAST STARTING SOON'
-      ).toUpperCase();
+      const rawHeadline = (source.headline || '').trim().toUpperCase();
+      const headline =
+        !rawHeadline ||
+        rawHeadline === 'GOING LIVE' ||
+        rawHeadline === 'PODCAST STARTING SOON' ||
+        rawHeadline === 'BROADCAST STARTING SOON'
+          ? 'GAME STARTING SOON'
+          : rawHeadline;
       ctx.fillStyle = '#ffffff';
       ctx.font = "900 54px 'Barlow Condensed', sans-serif";
       ctx.textAlign = 'center';
@@ -2901,10 +2901,14 @@ export class VideoCompositor {
       ctx.font = "900 40px 'Barlow Condensed', sans-serif";
       ctx.fillText(pack.bugTag.toUpperCase(), width / 2, 588);
 
-      const headline = (source.headline && source.headline.toUpperCase() !== 'GOING LIVE'
-        ? source.headline
-        : 'BROADCAST STARTING SOON'
-      ).toUpperCase();
+      const rawHeadline = (source.headline || '').trim().toUpperCase();
+      const headline =
+        !rawHeadline ||
+        rawHeadline === 'GOING LIVE' ||
+        rawHeadline === 'PODCAST STARTING SOON' ||
+        rawHeadline === 'BROADCAST STARTING SOON'
+          ? 'GAME STARTING SOON'
+          : rawHeadline;
       ctx.fillStyle = pack.accent;
       ctx.font = "800 28px 'Barlow Condensed', sans-serif";
       ctx.fillText(headline, width / 2, 636);
@@ -3294,139 +3298,197 @@ export class VideoCompositor {
     ctx.fillStyle = scrim;
     ctx.fillRect(0, height - 260, width, 260);
 
-    // Top-Left Interview Broadcast Bug
-    const bugX = 32;
-    const bugY = 24;
-    const bugH = 68;
+    // Compact Top-Left Interview Broadcast Bug (matches Live Game chrome)
+    const bugX = 22;
+    const bugY = 18;
+    const bugH = 44;
     const leagueLogo = this.getOrLoadImage(pack.logoUrl);
     const hcLogo = this.getOrLoadImage(pack.hcLogoUrl);
     const ezjLogo = this.getOrLoadImage(pack.ezjLogoUrl);
-    const logoZoneW = pack.isSoloBrand ? 58 : 114;
+    const logoZoneW = pack.isSoloBrand ? 36 : 72;
+    const eyebrowText = (source.headline || 'INTERMISSION INTERVIEW').toUpperCase();
+    const bugTagText = pack.bugTag.toUpperCase();
 
-    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
-    const bugTagW = Math.max(210, ctx.measureText(pack.bugTag.toUpperCase()).width + 28);
-    const bugW = 14 + 80 + logoZoneW + bugTagW;
+    ctx.font = "800 9.5px 'Barlow Condensed', sans-serif";
+    const eyebrowW = ctx.measureText(eyebrowText).width;
+    ctx.font = "900 16px 'Barlow Condensed', sans-serif";
+    const bugTagW = ctx.measureText(bugTagText).width;
+    const bugW = 10 + 48 + 8 + logoZoneW + Math.max(eyebrowW, bugTagW) + 16;
 
     ctx.fillStyle = 'rgba(10, 7, 6, 0.86)';
-    this.roundRect(ctx, bugX, bugY, bugW, bugH, 10);
+    this.roundRect(ctx, bugX, bugY, bugW, bugH, 8);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.58)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.52)';
+    ctx.lineWidth = 1.25;
+    this.roundRect(ctx, bugX, bugY, bugW, bugH, 8);
     ctx.stroke();
 
     ctx.fillStyle = pack.primary;
-    this.roundRect(ctx, bugX, bugY, 5, bugH, [10, 0, 0, 10]);
+    this.roundRect(ctx, bugX, bugY, 4, bugH, [8, 0, 0, 8]);
     ctx.fill();
 
-    // Pulsing red LIVE badge
+    // Compact pulsing red LIVE badge
     const pulse = 0.55 + 0.45 * Math.sin(timestamp / 260);
     ctx.fillStyle = 'rgba(220, 38, 38, 0.92)';
-    this.roundRect(ctx, bugX + 14, bugY + 18, 68, 32, 6);
+    this.roundRect(ctx, bugX + 10, bugY + 11, 48, 22, 5);
     ctx.fill();
     ctx.fillStyle = `rgba(255, 255, 255, ${0.7 + 0.3 * pulse})`;
     ctx.beginPath();
-    ctx.arc(bugX + 27, bugY + 34, 4.5, 0, Math.PI * 2);
+    ctx.arc(bugX + 20, bugY + 22, 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = "900 15px 'Barlow Condensed', sans-serif";
+    ctx.font = "900 12px 'Barlow Condensed', sans-serif";
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('LIVE', bugX + 37, bugY + 35);
+    ctx.fillText('LIVE', bugX + 28, bugY + 22.5);
 
-    let curX = bugX + 94;
+    let curX = bugX + 66;
     if (pack.isSoloBrand) {
       if (leagueLogo) {
-        this.drawImageContain(leagueLogo, curX, bugY + 11, 46, 46);
+        this.drawImageContain(leagueLogo, curX, bugY + 8, 28, 28);
       }
-      curX += 58;
+      curX += 36;
     } else {
       if (leagueLogo) {
-        this.drawImageContain(leagueLogo, curX, bugY + 12, 44, 44);
+        this.drawImageContain(leagueLogo, curX, bugY + 9, 26, 26);
       }
       ctx.fillStyle = pack.accent;
-      ctx.font = "900 20px 'Barlow Condensed', sans-serif";
-      ctx.fillText('×', curX + 47, bugY + 35);
+      ctx.font = "900 14px 'Barlow Condensed', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.fillText('×', curX + 32, bugY + 22.5);
       if (hcLogo) {
-        this.drawImageContain(hcLogo, curX + 61, bugY + 12, 44, 44);
+        this.drawImageContain(hcLogo, curX + 38, bugY + 9, 26, 26);
       }
-      curX += 114;
+      curX += 72;
     }
 
+    ctx.textAlign = 'left';
     ctx.fillStyle = pack.accent;
-    ctx.font = "800 12px 'Barlow Condensed', sans-serif";
-    ctx.fillText((source.headline || 'INTERMISSION INTERVIEW').toUpperCase(), curX, bugY + 23);
+    ctx.font = "800 9.5px 'Barlow Condensed', sans-serif";
+    ctx.fillText(eyebrowText, curX, bugY + 15);
     ctx.fillStyle = '#ffffff';
-    ctx.font = "900 24px 'Barlow Condensed', sans-serif";
-    ctx.fillText(pack.bugTag.toUpperCase(), curX, bugY + 46);
+    ctx.font = "900 16px 'Barlow Condensed', sans-serif";
+    ctx.fillText(bugTagText, curX, bugY + 31);
 
-    // Top-Right Compact Live Score Pill
-    const awayAbbr = (sb.awayAbbr || (sb.awayName || sb.awayTeam || 'AWAY').slice(0, 4)).toUpperCase();
-    const homeAbbr = (sb.homeAbbr || (sb.homeName || sb.homeTeam || 'HOME').slice(0, 4)).toUpperCase();
-    const awayScore = Number.isFinite(sb.awayScore) ? sb.awayScore : 0;
-    const homeScore = Number.isFinite(sb.homeScore) ? sb.homeScore : 0;
+    // Top-Right Dynamic Non-Overlapping Live Score Pill
+    const awayCode = this.formatShortTeamCode(sb.awayAbbr, sb.awayName || sb.awayTeam, 'AWY');
+    const homeCode = this.formatShortTeamCode(sb.homeAbbr, sb.homeName || sb.homeTeam, 'HME');
+    const awayScoreStr = String(Number.isFinite(sb.awayScore) ? sb.awayScore : 0);
+    const homeScoreStr = String(Number.isFinite(sb.homeScore) ? sb.homeScore : 0);
     const awayColor = sb.awayColor || '#c8102e';
     const homeColor = sb.homeColor || '#f5c842';
     const periodLabel = sb.periodDisabled
       ? ''
       : `${sb.period && sb.period > 4 ? `OT${sb.period - 4}` : `Q${sb.period || 1}`}  ${sb.gameClock || '10:00'}`;
 
-    const spW = periodLabel ? 420 : 290;
-    const spH = 56;
-    const spX = width - spW - 32;
-    const spY = 24;
+    const spH = 44;
+    const spY = 18;
+    const spPadL = 16;
+    const spPadR = 18;
+    const dotSize = 10;
+
+    ctx.font = "800 17px 'Barlow Condensed', sans-serif";
+    const awayCodeW = ctx.measureText(awayCode).width;
+    const homeCodeW = ctx.measureText(homeCode).width;
+    const dashW = ctx.measureText('–').width;
+    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
+    const awayScoreW = ctx.measureText(awayScoreStr).width;
+    const homeScoreW = ctx.measureText(homeScoreStr).width;
+    let periodW = 0;
+    if (periodLabel) {
+      ctx.font = "800 16px 'Barlow Condensed', sans-serif";
+      periodW = ctx.measureText(periodLabel).width;
+    }
+
+    const spW =
+      spPadL +
+      dotSize +
+      8 +
+      awayCodeW +
+      12 +
+      awayScoreW +
+      10 +
+      dashW +
+      10 +
+      homeScoreW +
+      12 +
+      homeCodeW +
+      8 +
+      dotSize +
+      (periodLabel ? 14 + 1 + 14 + periodW : 0) +
+      spPadR;
+    const spX = width - spW - 22;
+    const spCy = spY + spH / 2;
 
     ctx.fillStyle = 'rgba(10, 7, 6, 0.88)';
-    this.roundRect(ctx, spX, spY, spW, spH, 28);
+    this.roundRect(ctx, spX, spY, spW, spH, 22);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.52)';
+    ctx.lineWidth = 1.25;
+    this.roundRect(ctx, spX, spY, spW, spH, 22);
     ctx.stroke();
 
-    // Away dot + abbr + score
+    let cx = spX + spPadL;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    // Away dot
     ctx.fillStyle = awayColor;
     ctx.beginPath();
-    ctx.arc(spX + 26, spY + spH / 2, 7, 0, Math.PI * 2);
+    ctx.arc(cx + dotSize / 2, spCy, dotSize / 2, 0, Math.PI * 2);
     ctx.fill();
+    cx += dotSize + 8;
+
+    // Away code
     ctx.fillStyle = '#e5e7eb';
-    ctx.font = "800 20px 'Barlow Condensed', sans-serif";
-    ctx.textAlign = 'left';
-    ctx.fillText(awayAbbr, spX + 41, spY + spH / 2 + 1);
+    ctx.font = "800 17px 'Barlow Condensed', sans-serif";
+    ctx.fillText(awayCode, cx, spCy + 0.5);
+    cx += awayCodeW + 12;
+
+    // Away score
     ctx.fillStyle = '#ffffff';
-    ctx.font = "900 26px 'Barlow Condensed', sans-serif";
-    ctx.textAlign = 'right';
-    ctx.fillText(String(awayScore), spX + 132, spY + spH / 2 + 1);
+    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
+    ctx.fillText(awayScoreStr, cx, spCy + 0.5);
+    cx += awayScoreW + 10;
 
     // Dash
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-    ctx.font = "900 20px 'Barlow Condensed', sans-serif";
-    ctx.textAlign = 'center';
-    ctx.fillText('–', spX + 146, spY + spH / 2 + 1);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.font = "800 17px 'Barlow Condensed', sans-serif";
+    ctx.fillText('–', cx, spCy + 0.5);
+    cx += dashW + 10;
 
-    // Home score + abbr + dot
+    // Home score
     ctx.fillStyle = '#ffffff';
-    ctx.font = "900 26px 'Barlow Condensed', sans-serif";
-    ctx.textAlign = 'left';
-    ctx.fillText(String(homeScore), spX + 160, spY + spH / 2 + 1);
+    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
+    ctx.fillText(homeScoreStr, cx, spCy + 0.5);
+    cx += homeScoreW + 12;
+
+    // Home code
     ctx.fillStyle = '#e5e7eb';
-    ctx.font = "800 20px 'Barlow Condensed', sans-serif";
-    ctx.fillText(homeAbbr, spX + 198, spY + spH / 2 + 1);
+    ctx.font = "800 17px 'Barlow Condensed', sans-serif";
+    ctx.fillText(homeCode, cx, spCy + 0.5);
+    cx += homeCodeW + 8;
+
+    // Home dot
     ctx.fillStyle = homeColor;
     ctx.beginPath();
-    ctx.arc(spX + 266, spY + spH / 2, 7, 0, Math.PI * 2);
+    ctx.arc(cx + dotSize / 2, spCy, dotSize / 2, 0, Math.PI * 2);
     ctx.fill();
+    cx += dotSize;
 
     if (periodLabel) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      cx += 14;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(spX + 286, spY + 14);
-      ctx.lineTo(spX + 286, spY + spH - 14);
+      ctx.moveTo(cx, spY + 11);
+      ctx.lineTo(cx, spY + spH - 11);
       ctx.stroke();
+      cx += 1 + 14;
 
       ctx.fillStyle = pack.accent;
-      ctx.font = "800 19px 'Barlow Condensed', sans-serif";
-      ctx.textAlign = 'center';
-      ctx.fillText(periodLabel, spX + 353, spY + spH / 2 + 1);
+      ctx.font = "800 16px 'Barlow Condensed', sans-serif";
+      ctx.fillText(periodLabel, cx, spCy + 0.5);
     }
 
     // Bottom Courtside Interview Lower-Third Bar
@@ -3518,113 +3580,98 @@ export class VideoCompositor {
     ctx.fillStyle = topLine;
     ctx.fillRect(0, 0, width, 2);
 
-    // Top-Left Broadcast Bug (x: 32, y: 24)
-    const bugX = 32;
-    const bugY = 24;
-    const bugH = 66;
-    const logoZoneW = pack.isSoloBrand ? 58 : 114;
+    // Compact Top-Left Broadcast Bug (clean, unobtrusive corner badge)
+    const bugX = 22;
+    const bugY = 18;
+    const bugH = 44;
+    const logoZoneW = pack.isSoloBrand ? 36 : 72;
+    const eyebrowText = pack.eyebrow.toUpperCase();
+    const bugTagText = pack.bugTag.toUpperCase();
 
-    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
-    const tagW = Math.max(180, ctx.measureText(pack.bugTag.toUpperCase()).width + 26);
-    const bugW = 14 + 80 + logoZoneW + tagW;
+    ctx.font = "800 9.5px 'Barlow Condensed', sans-serif";
+    const eyebrowW = ctx.measureText(eyebrowText).width;
+    ctx.font = "900 16px 'Barlow Condensed', sans-serif";
+    const tagW = ctx.measureText(bugTagText).width;
+    const bugW = 10 + 48 + 8 + logoZoneW + Math.max(eyebrowW, tagW) + 16;
 
     if (!this.lowCpuMode) {
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 4;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 3;
     }
-    ctx.fillStyle = 'rgba(8, 6, 5, 0.88)';
-    this.roundRect(ctx, bugX, bugY, bugW, bugH, 10);
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.86)';
+    this.roundRect(ctx, bugX, bugY, bugW, bugH, 8);
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
 
     // Gold border
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.58)';
-    ctx.lineWidth = 1.5;
-    this.roundRect(ctx, bugX, bugY, bugW, bugH, 10);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.52)';
+    ctx.lineWidth = 1.25;
+    this.roundRect(ctx, bugX, bugY, bugW, bugH, 8);
     ctx.stroke();
 
     // 4px Fire Orange left stripe
     ctx.fillStyle = pack.primary;
-    this.roundRect(ctx, bugX, bugY, 5, bugH, [10, 0, 0, 10]);
+    this.roundRect(ctx, bugX, bugY, 4, bugH, [8, 0, 0, 8]);
     ctx.fill();
 
-    // Pulsing LIVE badge
+    // Compact pulsing LIVE badge
     const pulse = 0.55 + 0.45 * Math.sin(timestamp / 260);
     ctx.fillStyle = 'rgba(220, 38, 38, 0.92)';
-    this.roundRect(ctx, bugX + 14, bugY + 17, 68, 32, 6);
+    this.roundRect(ctx, bugX + 10, bugY + 11, 48, 22, 5);
     ctx.fill();
     ctx.fillStyle = `rgba(255, 255, 255, ${0.7 + 0.3 * pulse})`;
     ctx.beginPath();
-    ctx.arc(bugX + 27, bugY + 33, 4.5, 0, Math.PI * 2);
+    ctx.arc(bugX + 20, bugY + 22, 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = "900 15px 'Barlow Condensed', sans-serif";
+    ctx.font = "900 12px 'Barlow Condensed', sans-serif";
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('LIVE', bugX + 37, bugY + 34);
+    ctx.fillText('LIVE', bugX + 28, bugY + 22.5);
 
     // Logos
     const leagueLogo = this.getOrLoadImage(pack.logoUrl);
     const hcLogo = this.getOrLoadImage(pack.hcLogoUrl);
-    let curX = bugX + 94;
+    let curX = bugX + 66;
     if (pack.isSoloBrand) {
       if (leagueLogo) {
-        this.drawImageContain(leagueLogo, curX, bugY + 10, 46, 46);
+        this.drawImageContain(leagueLogo, curX, bugY + 8, 28, 28);
       }
-      curX += 58;
+      curX += 36;
     } else {
       if (leagueLogo) {
-        this.drawImageContain(leagueLogo, curX, bugY + 11, 44, 44);
+        this.drawImageContain(leagueLogo, curX, bugY + 9, 26, 26);
       }
-      curX += 48;
       ctx.fillStyle = pack.accent;
-      ctx.font = "900 16px 'Barlow Condensed', sans-serif";
+      ctx.font = "900 14px 'Barlow Condensed', sans-serif";
       ctx.textAlign = 'center';
-      ctx.fillText('×', curX + 4, bugY + 34);
-      curX += 12;
+      ctx.fillText('×', curX + 32, bugY + 22.5);
       if (hcLogo) {
-        this.drawImageContain(hcLogo, curX, bugY + 11, 44, 44);
+        this.drawImageContain(hcLogo, curX + 38, bugY + 9, 26, 26);
       }
-      curX += 54;
+      curX += 72;
     }
 
     // Eyebrow + Bug Tag
-    ctx.fillStyle = pack.accent;
-    ctx.font = "800 11px 'Barlow Condensed', sans-serif";
     ctx.textAlign = 'left';
-    ctx.fillText(pack.eyebrow.toUpperCase(), curX, bugY + 21);
+    ctx.fillStyle = pack.accent;
+    ctx.font = "800 9.5px 'Barlow Condensed', sans-serif";
+    ctx.fillText(eyebrowText, curX, bugY + 15);
     ctx.fillStyle = '#ffffff';
-    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
-    ctx.fillText(pack.bugTag.toUpperCase(), curX, bugY + 44);
-
-    // Top-Right Network Accent
-    const rightX = width - 32;
-    const netW = 248;
-    const netH = 38;
-    ctx.fillStyle = 'rgba(8, 6, 5, 0.78)';
-    this.roundRect(ctx, rightX - netW, bugY, netW, netH, 8);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = "800 14px 'Barlow Condensed', sans-serif";
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('HD 1080P  •  LIVE BROADCAST', rightX - netW / 2, bugY + netH / 2 + 1);
-
-    // Glowing Fire -> Gold bar under top-right pill
-    const netBarGrad = ctx.createLinearGradient(rightX - netW, 0, rightX, 0);
-    netBarGrad.addColorStop(0, pack.primary);
-    netBarGrad.addColorStop(0.55, pack.accent);
-    netBarGrad.addColorStop(1, pack.primary);
-    ctx.fillStyle = netBarGrad;
-    ctx.fillRect(rightX - netW, bugY + netH + 5, netW, 4);
+    ctx.font = "900 16px 'Barlow Condensed', sans-serif";
+    ctx.fillText(bugTagText, curX, bugY + 31);
 
     ctx.restore();
+  }
+
+  private formatShortTeamCode(abbr?: string, name?: string, fallback: string = 'TM'): string {
+    const raw = (abbr || name || fallback).trim().replace(/\s+/g, ' ');
+    if (!raw) return fallback;
+    if (raw.length <= 4) return raw.toUpperCase();
+    const firstWord = raw.split(' ')[0].replace(/[^A-Za-z0-9]/g, '');
+    return (firstWord.slice(0, 3) || raw.slice(0, 3)).toUpperCase();
   }
 
   private drawLeaguePipBox(

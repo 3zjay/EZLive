@@ -304,8 +304,7 @@ export function buildLeaguePackScenes(
           type: 'league_template',
           leagueId,
           variant: 'intro',
-          headline:
-            leagueId === 'hoopculture' ? 'PODCAST STARTING SOON' : 'BROADCAST STARTING SOON',
+          headline: 'GAME STARTING SOON',
           visible: true,
           locked: true,
           x: 0,

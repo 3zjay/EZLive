@@ -38,6 +38,26 @@ export class SceneStorage {
         scene = { ...scene, name: '4. Live Game' };
       }
       if (!Array.isArray(scene.sources)) return scene;
+      if (
+        scene.sources.some(
+          (s) =>
+            s.type === 'league_template' &&
+            s.variant === 'intro' &&
+            (s.headline === 'PODCAST STARTING SOON' || s.headline === 'BROADCAST STARTING SOON')
+        )
+      ) {
+        changed = true;
+        scene = {
+          ...scene,
+          sources: scene.sources.map((s) =>
+            s.type === 'league_template' &&
+            s.variant === 'intro' &&
+            (s.headline === 'PODCAST STARTING SOON' || s.headline === 'BROADCAST STARTING SOON')
+              ? { ...s, headline: 'GAME STARTING SOON' }
+              : s
+          ),
+        };
+      }
       const staleRe = /([?&])user=isidro\.pascua(%40|@)gmail\.com&?/i;
       if (scene.sources.some((s) => s.type === 'browser_url' && s.url && staleRe.test(s.url))) {
         changed = true;
