@@ -163,7 +163,7 @@ export interface Scene {
 }
 
 // Transition settings
-export type TransitionType = 'cut' | 'fade' | 'slide' | 'zoom';
+export type TransitionType = 'stinger' | 'cut' | 'fade' | 'slide' | 'zoom';
 
 export interface FacebookLiveSettings {
   connected?: boolean;

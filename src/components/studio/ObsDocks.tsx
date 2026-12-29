@@ -432,27 +432,38 @@ export const ObsDocks: React.FC<ObsDocksProps> = ({
             Scene Transition
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 mb-2">
+          <div className="grid grid-cols-3 gap-1 mb-2">
+            <button
+              onClick={() => onChangeTransition('stinger', 2000)}
+              className={`py-1.5 px-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 transition ${
+                transitionType === 'stinger'
+                  ? 'bg-[#e8430a] text-white shadow'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Sparkles size={11} />
+              <span>Stinger</span>
+            </button>
             <button
               onClick={() => onChangeTransition('cut', 0)}
-              className={`py-1.5 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1 transition ${
+              className={`py-1.5 px-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 transition ${
                 transitionType === 'cut'
                   ? 'bg-sky-600 text-white shadow'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              <Zap size={12} />
+              <Zap size={11} />
               <span>Cut</span>
             </button>
             <button
               onClick={() => onChangeTransition('fade', 400)}
-              className={`py-1.5 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1 transition ${
+              className={`py-1.5 px-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 transition ${
                 transitionType === 'fade'
                   ? 'bg-sky-600 text-white shadow'
                   : 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              <Sparkles size={12} />
+              <Sparkles size={11} />
               <span>Fade</span>
             </button>
           </div>

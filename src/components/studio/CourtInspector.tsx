@@ -1344,18 +1344,26 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
             </div>
           </RackModule>
 
-          {/* Direct 3-Key Transition Rack */}
+          {/* Direct 4-Key Transition Rack */}
           <RackModule
             title="Transitions"
-            rightSlot={<span className="font-mono text-[10px] font-bold text-[#fbbf24]">{transitionDurationMs}ms</span>}
+            rightSlot={
+              <span className="font-mono text-[10px] font-bold text-[#fbbf24]">
+                {transitionType === 'stinger'
+                  ? 'HC 2.0s'
+                  : transitionType === 'cut'
+                    ? '0ms'
+                    : `${transitionDurationMs}ms`}
+              </span>
+            }
           >
-            <div className="grid grid-cols-3 gap-1.5">
-              {(['fade', 'slide', 'cut'] as const).map((t) => (
+            <div className="grid grid-cols-4 gap-1">
+              {(['stinger', 'fade', 'slide', 'cut'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => onChangeTransitionType(t)}
-                  className={`h-9 rounded-lg border font-condensed text-[12px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                  className={`h-9 rounded-lg border font-condensed text-[11px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
                     transitionType === t
                       ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#fbbf24]'
                       : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/75 hover:text-white'
@@ -1365,15 +1373,21 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 </button>
               ))}
             </div>
-            <input
-              type="range"
-              min={100}
-              max={1200}
-              step={50}
-              value={transitionDurationMs}
-              onChange={(e) => onChangeTransitionDuration(Number(e.target.value))}
-              className="hc-slider"
-            />
+            {transitionType === 'stinger' ? (
+              <div className="px-2.5 py-2 rounded-lg bg-[#110c09] border border-[#2d2119] text-[10.5px] font-mono text-[#fbbf24]/90 text-center">
+                Hoop Culture Logo Stinger • Cut 1.0s
+              </div>
+            ) : transitionType !== 'cut' ? (
+              <input
+                type="range"
+                min={100}
+                max={1200}
+                step={50}
+                value={Math.min(1200, Math.max(100, transitionDurationMs))}
+                onChange={(e) => onChangeTransitionDuration(Number(e.target.value))}
+                className="hc-slider"
+              />
+            ) : null}
             <button
               type="button"
               onClick={onTriggerTransition}

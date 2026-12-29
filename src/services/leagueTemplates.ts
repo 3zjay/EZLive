@@ -6,6 +6,10 @@ import {
   Scene,
 } from '@/types/broadcast';
 
+export const DEFAULT_STINGER_URL = '/league-packs/shared/hc_logo_stinger_fast.webm';
+export const DEFAULT_STINGER_DURATION_MS = 2000;
+export const DEFAULT_STINGER_CUT_MS = 1000;
+
 export interface LeaguePackConfig {
   id: LeaguePackId;
   name: string;
@@ -27,15 +31,15 @@ export const LEAGUE_PACKS: Record<LeaguePackId, LeaguePackConfig> = {
     id: 'hoopculture',
     name: 'Hoop Culture',
     short: 'HC',
-    eyebrow: 'OFFICIAL BROADCAST',
+    eyebrow: 'HOOP CULTURE NETWORK',
     bugTag: 'HOOP CULTURE LIVE',
     primary: '#e8430a',
     accent: '#fbbf24',
     isSoloBrand: true,
     logoUrl: '/league-packs/hoopculture/logo.png',
-    introBgUrl: '/league-packs/shared/hc_brand_bg.jpg',
+    introBgUrl: '/league-packs/hoopculture/intro_bg.jpg',
     intermissionBgUrl: '/league-packs/hoopculture/intermission_bg.jpg',
-    hcLogoUrl: '/hc-live-app-icon.png',
+    hcLogoUrl: '/league-packs/shared/hc_logo.png',
     ezjLogoUrl: '/league-packs/shared/ezj_logo.png',
   },
   afbl: {
@@ -49,8 +53,8 @@ export const LEAGUE_PACKS: Record<LeaguePackId, LeaguePackConfig> = {
     logoUrl: '/league-packs/afbl/logo.png',
     introBgUrl: '/league-packs/afbl/intro_bg.jpg',
     intermissionBgUrl: '/league-packs/afbl/intermission_bg.jpg',
-    hcLogoUrl: '/league-packs/shared/hc_logo.png',
-    ezjLogoUrl: '/league-packs/shared/ezj_logo.png',
+    hcLogoUrl: '/league-packs/afbl/hc_logo.png',
+    ezjLogoUrl: '/league-packs/afbl/ezj_logo.png',
   },
   tnbl: {
     id: 'tnbl',
@@ -64,18 +68,18 @@ export const LEAGUE_PACKS: Record<LeaguePackId, LeaguePackConfig> = {
     introBgUrl: '/league-packs/tnbl/intro_bg.jpg',
     intermissionBgUrl: '/league-packs/tnbl/intermission_bg.jpg',
     hcLogoUrl: '/league-packs/shared/hc_logo.png',
-    ezjLogoUrl: '/league-packs/shared/ezj_logo.png',
+    ezjLogoUrl: '/league-packs/tnbl/ezj_logo.png',
   },
   '6ixside': {
     id: '6ixside',
     name: '6ix Side',
     short: '6IX',
     eyebrow: 'OFFICIAL COLLAB',
-    bugTag: '6IX SIDE × HOOP CULTURE',
+    bugTag: 'HOOP CULTURE × 6SIDE PBL',
     primary: '#e8430a',
-    accent: '#fbbf24',
+    accent: '#facc15',
     logoUrl: '/league-packs/6ixside/logo.png',
-    introBgUrl: '/league-packs/shared/hc_brand_bg.jpg',
+    introBgUrl: '/league-packs/6ixside/intro_bg.jpg',
     intermissionBgUrl: '/league-packs/6ixside/intermission_bg.jpg',
     hcLogoUrl: '/league-packs/shared/hc_logo.png',
     ezjLogoUrl: '/league-packs/shared/ezj_logo.png',

@@ -590,6 +590,7 @@ export const ObsBottomDocks: React.FC<ObsBottomDocksProps> = ({
                     onChange={(e) => onChangeTransitionType(e.target.value as TransitionType)}
                     className="w-full bg-[#0c0907] border border-[#2a1e14] rounded-lg px-2 py-1 text-xs font-bold text-white focus:outline-none focus:border-[#ff6b1a]"
                   >
+                    <option value="stinger">HC Logo Stinger (2.0s)</option>
                     <option value="fade">Fade (Cross-Dissolve)</option>
                     <option value="cut">Cut (Instant Switch)</option>
                     <option value="slide">Slide Wipe (Sports Push)</option>

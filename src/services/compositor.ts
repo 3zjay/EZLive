@@ -1,6 +1,12 @@
 import { LeagueTemplateSource, PerformanceProfile, Scene, ScoreboardSource, ScoreboardState, Source, TransitionType, VideoMediaSource } from '@/types/broadcast';
 import { BrandKit, ChatMessage, NewsTickerConfig, StageLayout, StreamlabsBanner } from '@/types/streamlabs';
-import { LEAGUE_PACKS, getSceneLeagueTemplate } from '@/services/leagueTemplates';
+import {
+  DEFAULT_STINGER_CUT_MS,
+  DEFAULT_STINGER_DURATION_MS,
+  DEFAULT_STINGER_URL,
+  LEAGUE_PACKS,
+  getSceneLeagueTemplate,
+} from '@/services/leagueTemplates';
 
 export class VideoCompositor {
   private canvas: HTMLCanvasElement;
@@ -29,9 +35,17 @@ export class VideoCompositor {
   private previousScene: Scene | null = null;
   private transitionAlpha: number = 1;
   private isTransitioning: boolean = false;
-  private transitionStartTime: number = 0;
-  private transitionDuration: number = 400; // ms
-  private transitionType: TransitionType = 'fade';
+  private transitionStartTime: number = -1;
+  private transitionDuration: number = DEFAULT_STINGER_DURATION_MS; // ms
+  private transitionType: TransitionType = 'stinger';
+  private stingerCutMs: number = DEFAULT_STINGER_CUT_MS;
+  private stingerVideo: HTMLVideoElement | null = null;
+  private stingerVideoUrl: string = DEFAULT_STINGER_URL;
+  private stingerVideoSupported: boolean = false;
+  private stingerFrameReady: boolean = false;
+  private stingerLastTime: number = -1;
+  private stingerAdvanced: boolean = false;
+  public onTransitionStateChange?: (isTransitioning: boolean) => void;
 
   // Audio Context and destination stream
   private audioContext: AudioContext | null = null;
@@ -111,6 +125,64 @@ export class VideoCompositor {
     this.currentScene = initialScene;
     this.scoreboard = initialScoreboard;
     this.setPerformanceProfile(profile);
+    if (typeof document !== 'undefined') {
+      this.preloadStingerVideo(this.stingerVideoUrl);
+    }
+  }
+
+  private preloadStingerVideo(url: string) {
+    if (typeof document === 'undefined') return;
+    this.stingerVideoUrl = url;
+    this.stingerFrameReady = false;
+    this.stingerAdvanced = false;
+    this.stingerLastTime = -1;
+
+    // Pre-warm Hoop Culture logo for zero-delay iOS/Safari Canvas 2D stinger fallback
+    this.getOrLoadImage('/league-packs/hoopculture/logo.png');
+
+    if (this.stingerVideo) {
+      try {
+        this.stingerVideo.pause();
+        this.stingerVideo.removeAttribute('src');
+        this.stingerVideo.load();
+      } catch {}
+      this.stingerVideo = null;
+    }
+
+    const vid = document.createElement('video');
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.preload = 'auto';
+    vid.crossOrigin = 'anonymous';
+    vid.loop = false;
+
+    const canVp9 = Boolean(
+      vid.canPlayType('video/webm; codecs="vp9"') ||
+      vid.canPlayType('video/webm; codecs="vp8"')
+    );
+    this.stingerVideoSupported = canVp9;
+
+    if (!canVp9) {
+      // Browser (e.g. iOS/iPad Safari without WebM VP9 alpha) uses native Canvas 2D Hoop Culture Stinger fallback
+      this.stingerVideo = null;
+      return;
+    }
+
+    vid.addEventListener('loadeddata', () => {
+      this.stingerFrameReady = true;
+    });
+    vid.addEventListener('canplay', () => {
+      this.stingerFrameReady = true;
+    });
+    vid.addEventListener('error', () => {
+      this.stingerVideoSupported = false;
+      this.stingerFrameReady = false;
+    });
+    vid.src = url;
+    try {
+      vid.load();
+    } catch {}
+    this.stingerVideo = vid;
   }
 
   public static detectOptimalProfile(): 'lite' | 'balanced' | 'pro' {
@@ -238,25 +310,74 @@ export class VideoCompositor {
     }
   }
 
-  public setScene(scene: Scene, durationMs: number = 400, type: TransitionType = 'fade') {
-    this.transitionType = type;
+  public setScene(
+    scene: Scene,
+    durationMs: number = DEFAULT_STINGER_DURATION_MS,
+    type: TransitionType = 'stinger'
+  ) {
     if (this.currentScene.id === scene.id) {
       this.currentScene = scene;
       return;
     }
-    if (durationMs <= 0 || type === 'cut') {
+    if (type === 'cut' || (type !== 'stinger' && durationMs <= 0)) {
+      this.transitionType = type;
       this.currentScene = scene;
       this.previousScene = null;
       this.isTransitioning = false;
       this.transitionAlpha = 1;
+      if (this.stingerVideo && !this.stingerVideo.paused) {
+        try {
+          this.stingerVideo.pause();
+        } catch {}
+      }
+      this.onTransitionStateChange?.(false);
       return;
     }
+
     this.previousScene = this.currentScene;
     this.currentScene = scene;
-    this.transitionDuration = durationMs;
+    this.transitionType = type;
+
+    if (type === 'stinger') {
+      const videoDurMs =
+        this.stingerVideo &&
+        Number.isFinite(this.stingerVideo.duration) &&
+        this.stingerVideo.duration > 0.5
+          ? Math.round(this.stingerVideo.duration * 1000)
+          : DEFAULT_STINGER_DURATION_MS;
+      this.transitionDuration = videoDurMs;
+      this.stingerCutMs = Math.round(videoDurMs / 2);
+      this.stingerAdvanced = false;
+      this.stingerLastTime = -1;
+
+      if (this.stingerVideo && this.stingerVideoSupported) {
+        try {
+          this.stingerVideo.pause();
+          this.stingerVideo.currentTime = 0;
+          const playPromise = this.stingerVideo.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+              this.stingerVideoSupported = false;
+            });
+          }
+        } catch {
+          this.stingerVideoSupported = false;
+        }
+      }
+    } else {
+      this.transitionDuration = Math.max(100, durationMs);
+      if (this.stingerVideo && !this.stingerVideo.paused) {
+        try {
+          this.stingerVideo.pause();
+        } catch {}
+      }
+    }
+
+    // Use -1 sentinel so first rAF tick initializes transitionStartTime from the exact same clock domain
+    this.transitionStartTime = -1;
     this.isTransitioning = true;
-    this.transitionStartTime = performance.now();
     this.transitionAlpha = 0;
+    this.onTransitionStateChange?.(true);
   }
 
   public setMicGain(volumePercent: number, muted: boolean) {
@@ -319,6 +440,14 @@ export class VideoCompositor {
     if (this.audioContext && this.audioContext.state !== 'closed') {
       this.audioContext.close().catch(() => {});
       this.audioContext = null;
+    }
+    if (this.stingerVideo) {
+      try {
+        this.stingerVideo.pause();
+        this.stingerVideo.removeAttribute('src');
+        this.stingerVideo.load();
+      } catch {}
+      this.stingerVideo = null;
     }
   }
 
@@ -394,11 +523,43 @@ export class VideoCompositor {
     }
 
     if (this.isTransitioning) {
-      const elapsed = timestamp - this.transitionStartTime;
-      this.transitionAlpha = Math.min(1, elapsed / this.transitionDuration);
-      if (this.transitionAlpha >= 1) {
+      if (this.transitionStartTime < 0) {
+        this.transitionStartTime = timestamp;
+      }
+      const elapsed = Math.max(0, timestamp - this.transitionStartTime);
+      const rawProgress = Math.min(1, elapsed / Math.max(1, this.transitionDuration));
+      // Smooth ease-in-out for fade/slide/zoom; linear timeline for stinger so cut point hits exact 1000ms
+      this.transitionAlpha =
+        this.transitionType === 'stinger'
+          ? rawProgress
+          : rawProgress < 0.5
+            ? 2 * rawProgress * rawProgress
+            : 1 - Math.pow(-2 * rawProgress + 2, 2) / 2;
+
+      if (this.transitionType === 'stinger' && this.stingerVideo) {
+        const ct = this.stingerVideo.currentTime;
+        if (this.stingerLastTime >= 0 && ct > this.stingerLastTime + 0.001) {
+          this.stingerAdvanced = true;
+        }
+        this.stingerLastTime = ct;
+      }
+
+      const stingerEnded =
+        this.transitionType === 'stinger' &&
+        Boolean(this.stingerVideo) &&
+        this.stingerAdvanced &&
+        Boolean(this.stingerVideo?.ended);
+
+      if (rawProgress >= 1 || stingerEnded) {
         this.isTransitioning = false;
         this.previousScene = null;
+        this.transitionAlpha = 1;
+        if (this.stingerVideo && !this.stingerVideo.paused) {
+          try {
+            this.stingerVideo.pause();
+          } catch {}
+        }
+        this.onTransitionStateChange?.(false);
       }
     }
 
@@ -434,34 +595,54 @@ export class VideoCompositor {
     ctx.fillStyle = '#020617';
     ctx.fillRect(0, 0, width, height);
 
-    // 2. Render previous scene if transitioning
+    // 2 & 3. Render Scene Layer(s) with Fixed Transition Effects
     if (this.isTransitioning && this.previousScene) {
-      ctx.save();
-      if (this.transitionType === 'slide') {
+      if (this.transitionType === 'stinger') {
+        // OBS Stinger Cut: show previousScene before cutPointMs, currentScene at/after cutPointMs
+        const cutProgress = this.stingerCutMs / Math.max(1, this.transitionDuration);
+        const sceneToDraw = this.transitionAlpha < cutProgress ? this.previousScene : this.currentScene;
+        this.renderSceneSources(sceneToDraw, isStream, timestamp);
+      } else if (this.transitionType === 'slide') {
+        ctx.save();
         ctx.translate(-width * this.transitionAlpha, 0);
-      } else {
-        ctx.globalAlpha = 1 - this.transitionAlpha;
-      }
-      this.renderSceneSources(this.previousScene, isStream, timestamp);
-      ctx.restore();
-    }
+        this.renderSceneSources(this.previousScene, isStream, timestamp);
+        ctx.restore();
 
-    // 3. Render current active scene
-    ctx.save();
-    if (this.isTransitioning) {
-      if (this.transitionType === 'slide') {
+        ctx.save();
         ctx.translate(width * (1 - this.transitionAlpha), 0);
+        this.renderSceneSources(this.currentScene, isStream, timestamp);
+        ctx.restore();
       } else if (this.transitionType === 'zoom') {
-        const s = 0.85 + 0.15 * this.transitionAlpha;
-        ctx.translate((width * (1 - s)) / 2, (height * (1 - s)) / 2);
-        ctx.scale(s, s);
+        ctx.save();
+        const prevScale = 1 + 0.08 * this.transitionAlpha;
+        ctx.translate((width * (1 - prevScale)) / 2, (height * (1 - prevScale)) / 2);
+        ctx.scale(prevScale, prevScale);
+        ctx.globalAlpha = 1 - this.transitionAlpha;
+        this.renderSceneSources(this.previousScene, isStream, timestamp);
+        ctx.restore();
+
+        ctx.save();
+        const curScale = 0.88 + 0.12 * this.transitionAlpha;
+        ctx.translate((width * (1 - curScale)) / 2, (height * (1 - curScale)) / 2);
+        ctx.scale(curScale, curScale);
         ctx.globalAlpha = this.transitionAlpha;
+        this.renderSceneSources(this.currentScene, isStream, timestamp);
+        ctx.restore();
       } else {
+        // Clean Cross-Dissolve ('fade'): keep previous scene at full alpha underneath so there is zero dark dip
+        ctx.save();
+        ctx.globalAlpha = 1;
+        this.renderSceneSources(this.previousScene, isStream, timestamp);
+        ctx.restore();
+
+        ctx.save();
         ctx.globalAlpha = this.transitionAlpha;
+        this.renderSceneSources(this.currentScene, isStream, timestamp);
+        ctx.restore();
       }
+    } else {
+      this.renderSceneSources(this.currentScene, isStream, timestamp);
     }
-    this.renderSceneSources(this.currentScene, isStream, timestamp);
-    ctx.restore();
 
     // 3.5 Instant Replay Slow-Mo Overlay (OBS Replay Buffer)
     if (this.isReplaying && this.instantReplayVideo && this.instantReplayVideo.readyState >= 2) {
@@ -487,6 +668,11 @@ export class VideoCompositor {
     if (this.tickerConfig.enabled) {
       this.drawScrollingTicker(timestamp);
     }
+
+    // 8. Hoop Culture Logo Stinger Transition Overlay (ALWAYS drawn on top of everything)
+    if (this.isTransitioning && this.transitionType === 'stinger') {
+      this.drawStingerTransitionOverlay(this.transitionAlpha);
+    }
   }
 
   private renderSceneSources(scene: Scene, isStream: boolean, timestamp: number) {
@@ -500,7 +686,8 @@ export class VideoCompositor {
   private renderSource(source: Source, isStream: boolean, timestamp: number) {
     const { ctx } = this;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, source.opacity ?? 1));
+    // Multiply rather than overwrite so scene-level transition globalAlpha works on every source
+    ctx.globalAlpha *= Math.max(0, Math.min(1, source.opacity ?? 1));
 
     switch (source.type) {
       case 'camera':
@@ -525,7 +712,7 @@ export class VideoCompositor {
         this.drawLeagueTemplateSource(source, timestamp);
         break;
       case 'browser_url':
-        if (this.isBroadcastingOrRecording) {
+        if (this.isBroadcastingOrRecording || this.isTransitioning) {
           this.drawBrowserSourcePlaceholder(source);
         }
         break;
@@ -3690,6 +3877,137 @@ export class VideoCompositor {
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, this.brandKit.logoOpacity ?? 0.92));
     ctx.drawImage(img, x, y, drawW, drawH);
+    ctx.restore();
+  }
+
+  private drawStingerTransitionOverlay(progress: number) {
+    const { ctx, width, height } = this;
+
+    // Primary path: Official WebM VP9 alpha stinger (hc_logo_stinger_fast.webm)
+    if (
+      this.stingerVideo &&
+      this.stingerVideoSupported &&
+      this.stingerFrameReady &&
+      this.stingerVideo.readyState >= 2 &&
+      !this.stingerVideo.error &&
+      this.stingerVideo.videoWidth > 0 &&
+      (this.stingerAdvanced || progress < 0.14)
+    ) {
+      ctx.save();
+      ctx.drawImage(this.stingerVideo, 0, 0, width, height);
+      ctx.restore();
+      return;
+    }
+
+    // Fallback path: Native 60 FPS Canvas 2D Hoop Culture Logo Stinger Sweep (iOS/iPad Safari VP9 alpha fallback)
+    const p = Math.max(0, Math.min(1, progress));
+    const easeInOut = (t: number) =>
+      t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+    const skew = 260;
+    const totalSpan = width + skew * 2;
+    let panelLeft = -skew;
+    let panelRight = width + skew;
+
+    if (p < 0.42) {
+      const t = easeInOut(p / 0.42);
+      panelLeft = -skew;
+      panelRight = -skew + totalSpan * t;
+    } else if (p <= 0.58) {
+      panelLeft = -skew;
+      panelRight = width + skew;
+    } else {
+      const t = easeInOut((p - 0.58) / 0.42);
+      panelLeft = -skew + totalSpan * t;
+      panelRight = width + skew;
+    }
+
+    ctx.save();
+
+    // Helper for slanted wipe band
+    const drawSlantedBand = (leftX: number, rightX: number, fill: string | CanvasGradient) => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(leftX + skew, 0);
+      ctx.lineTo(rightX + skew, 0);
+      ctx.lineTo(rightX, height);
+      ctx.lineTo(leftX, height);
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    // Leading / trailing Fire Orange & Gold energy stripes
+    drawSlantedBand(panelLeft - 42, panelRight + 42, '#e8430a');
+    drawSlantedBand(panelLeft - 16, panelRight + 16, '#fbbf24');
+
+    // Obsidian core wipe panel
+    const coreGrad = ctx.createLinearGradient(0, 0, width, height);
+    coreGrad.addColorStop(0, '#120b07');
+    coreGrad.addColorStop(0.5, '#080605');
+    coreGrad.addColorStop(1, '#1a0e07');
+    drawSlantedBand(panelLeft, panelRight, coreGrad);
+
+    // Clip glow + crest cleanly inside the moving obsidian panel
+    ctx.beginPath();
+    ctx.moveTo(panelLeft + skew, 0);
+    ctx.lineTo(panelRight + skew, 0);
+    ctx.lineTo(panelRight, height);
+    ctx.lineTo(panelLeft, height);
+    ctx.closePath();
+    ctx.clip();
+
+    // Peak flare around the exact cut point (p = 0.5)
+    const centerStrength = Math.max(0, 1 - Math.abs(p - 0.5) / 0.36);
+    if (centerStrength > 0.01) {
+      const cx = width / 2;
+      const cy = height / 2;
+      const rad = ctx.createRadialGradient(cx, cy, 30, cx, cy, 620);
+      rad.addColorStop(0, `rgba(251, 191, 36, ${0.42 * centerStrength})`);
+      rad.addColorStop(0.38, `rgba(232, 67, 10, ${0.32 * centerStrength})`);
+      rad.addColorStop(1, 'rgba(8, 6, 5, 0)');
+      ctx.fillStyle = rad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle diagonal speed sheen lines
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.14 * centerStrength})`;
+      ctx.lineWidth = 3;
+      for (let i = -3; i <= 3; i++) {
+        const lx = cx + i * 220;
+        ctx.beginPath();
+        ctx.moveTo(lx + 180, 0);
+        ctx.lineTo(lx - 180, height);
+        ctx.stroke();
+      }
+
+      // Centered Hoop Culture Logo with smooth zoom punch
+      const logoImg = this.getOrLoadImage('/league-packs/hoopculture/logo.png');
+      const logoScale = 0.78 + 0.28 * Math.sin(centerStrength * Math.PI * 0.5);
+      ctx.save();
+      ctx.translate(cx, cy - 26);
+      ctx.scale(logoScale, logoScale);
+      ctx.globalAlpha = Math.min(1, centerStrength * 1.45);
+      if (logoImg) {
+        this.drawImageContain(logoImg, -210, -210, 420, 420);
+      } else {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = "900 96px 'Barlow Condensed', sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('HOOP CULTURE', 0, 0);
+      }
+      ctx.restore();
+
+      // Condensed broadcast sub-banner
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, centerStrength * 1.35);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = "900 28px 'Barlow Condensed', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('HOOP CULTURE LIVE', cx, cy + 216);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 

@@ -93,8 +93,8 @@ const DEFAULT_SETTINGS: StreamSettings = {
   enableReplayBuffer: false,
   overlayUrl: 'https://scoreboard.hoopculture.ca',
   usePostMessageBridge: true,
-  transitionType: 'fade',
-  transitionDurationMs: 400,
+  transitionType: 'stinger',
+  transitionDurationMs: 2000,
   scoreboardSessionUser: '',
   scoreboardManualOverride: false,
   scoreboardSyncMode: 'auto',
@@ -513,9 +513,24 @@ export default function StudioPage() {
     if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem('ezlive_settings_v1');
+        const stingerUpgraded = localStorage.getItem('ezlive_stinger_default_v1');
         if (saved) {
           const parsed = JSON.parse(saved);
-          return { ...DEFAULT_SETTINGS, ...parsed };
+          const merged: StreamSettings = { ...DEFAULT_SETTINGS, ...parsed };
+          if (!stingerUpgraded) {
+            merged.transitionType = 'stinger';
+            merged.transitionDurationMs = 2000;
+            try {
+              localStorage.setItem('ezlive_stinger_default_v1', '1');
+              localStorage.setItem('ezlive_settings_v1', JSON.stringify(merged));
+            } catch {}
+          }
+          return merged;
+        }
+        if (!stingerUpgraded) {
+          try {
+            localStorage.setItem('ezlive_stinger_default_v1', '1');
+          } catch {}
         }
       } catch {}
     }
@@ -539,6 +554,7 @@ export default function StudioPage() {
     return scenes.some((s) => s.id === defaultId) ? defaultId : scenes[1]?.id || scenes[0]?.id || 'scene-game';
   });
   const [isStudioMode, setIsStudioMode] = useState<boolean>(false);
+  const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
   const [bottomPanelMode, setBottomPanelMode] = useState<'obs' | 'streamlabs'>('obs');
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
   const [scoreboard, setScoreboard] = useState<ScoreboardState>(INITIAL_SCOREBOARD);
@@ -1030,6 +1046,9 @@ export default function StudioPage() {
     comp.layout = stageLayout;
     comp.tickerConfig = tickerConfig;
     comp.brandKit = brandKit;
+    comp.onTransitionStateChange = (active: boolean) => {
+      setIsTransitioning(active);
+    };
     comp.start();
     compositorRef.current = comp;
 
@@ -1077,6 +1096,7 @@ export default function StudioPage() {
       unsubscribeScoreboard();
       unsubscribeStream();
       bridge.destroy();
+      comp.onTransitionStateChange = undefined;
       comp.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1695,10 +1715,19 @@ export default function StudioPage() {
   };
 
   const handleTriggerTransition = () => {
-    const targetId = isStudioMode ? previewSceneId : scenes.find((s) => s.id !== activeSceneId)?.id || activeSceneId;
-    const targetScene = scenes.find((s) => s.id === targetId);
-    if (targetScene && compositorRef.current) {
-      setActiveSceneId(targetScene.id);
+    let targetScene: Scene | undefined;
+    if (isStudioMode) {
+      targetScene = scenes.find((s) => s.id === previewSceneId);
+    } else if (scenes.length > 0) {
+      const curIdx = scenes.findIndex((s) => s.id === activeSceneId);
+      const nextIdx = curIdx >= 0 ? (curIdx + 1) % scenes.length : 0;
+      targetScene = scenes[nextIdx];
+    }
+    if (!targetScene) return;
+    setActiveSceneId(targetScene.id);
+    setPreviewSceneId(targetScene.id);
+    setSelectedSourceId(null);
+    if (compositorRef.current) {
       compositorRef.current.setScene(targetScene, settings.transitionDurationMs, settings.transitionType);
     }
     syncSceneCameraFacing(targetScene);
@@ -2587,9 +2616,19 @@ export default function StudioPage() {
       onToggleSourceLock={handleToggleSourceLock}
       onMoveSourceOrder={handleMoveSourceOrder}
       onOpenSourceProperties={handleOpenSourceProperties}
-      transitionType={settings.transitionType || 'fade'}
-      transitionDurationMs={settings.transitionDurationMs || 400}
-      onChangeTransitionType={(t: TransitionType) => handleSaveSettings({ ...settings, transitionType: t })}
+      transitionType={settings.transitionType || 'stinger'}
+      transitionDurationMs={settings.transitionDurationMs || 2000}
+      onChangeTransitionType={(t: TransitionType) => {
+        const nextDuration =
+          t === 'stinger'
+            ? 2000
+            : t === 'cut'
+              ? 0
+              : settings.transitionDurationMs > 1200 || settings.transitionDurationMs <= 0
+                ? 450
+                : settings.transitionDurationMs;
+        handleSaveSettings({ ...settings, transitionType: t, transitionDurationMs: nextDuration });
+      }}
       onChangeTransitionDuration={(ms: number) => handleSaveSettings({ ...settings, transitionDurationMs: ms })}
       onTriggerTransition={handleTriggerTransition}
       brandKit={brandKit}
@@ -2725,7 +2764,7 @@ export default function StudioPage() {
               onTriggerInstantReplay={handleTriggerInstantReplay}
               onOpenScoreboardControl={handleOpenScoreboardQuick}
               isStreaming={isStreaming}
-              isCanvasOverlayActive={isStreaming || recordingState.isRecording}
+              isCanvasOverlayActive={isStreaming || recordingState.isRecording || isTransitioning}
               cameraCapabilities={cameraCapabilities}
               proCameraSettings={proCameraSettings}
               onUpdateProCamera={handleUpdateProCamera}
