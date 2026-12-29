@@ -425,7 +425,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           { id: 'match', title: 'Match Cam', sub: 'Same as cam' },
                           { id: '1080p', title: '1080p FHD', sub: '1920×1080 • 60fps' },
                           { id: '2k', title: '2K QHD', sub: '2560×1440 • Fast' },
-                          { id: '4k', title: '4K UHD', sub: '3840×2160 • 30fps' },
+                          { id: '4k', title: '4K UHD', sub: '3840×2160 • UHD' },
                         ] as { id: RecordingResolutionPreset; title: string; sub: string }[]
                       ).map((r) => {
                         const active = (recCfg.resolution || 'match') === r.id;
@@ -461,7 +461,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })}
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1.5">
-                      4K UHD uses hardware H.264 at 30 FPS to prevent mobile lag (preview snaps back to 60 FPS when stopped). For fastest mobile recording above 1080p, try <b>2K QHD</b>.
+                      4K UHD records locally at 3840×2160 using hardware H.264 at your active camera FPS (up to 60 FPS). For lighter file sizes above 1080p, try <b>2K QHD</b>.
                     </p>
                   </div>
 

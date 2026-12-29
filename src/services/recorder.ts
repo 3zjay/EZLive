@@ -158,6 +158,7 @@ export class BroadcastRecorder {
     // IMPORTANT: Never try Baseline Level 3.0 (avc1.42E01E — max 720x576!) for 1080p/2K/4K or encoders fall back to CPU!
     const mp4Candidates = isHighRes
       ? [
+          'video/mp4; codecs="avc1.640034, mp4a.40.2"', // H.264 High Level 5.2 (Native 4K60 Hardware)
           'video/mp4; codecs="avc1.640033, mp4a.40.2"', // H.264 High Level 5.1 (Native 4K Hardware)
           'video/mp4; codecs="avc1.64002A, mp4a.40.2"', // H.264 High Level 4.2 (1080p60/2K Hardware)
           'video/mp4; codecs="avc1"',

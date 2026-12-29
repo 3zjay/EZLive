@@ -691,13 +691,12 @@ export class VideoCompositor {
   ): { stream: MediaStream; cleanup: () => void } {
     const prevW = this.renderWidth;
     const prevH = this.renderHeight;
-    const prevFps = this.targetFps;
     const prevLowCpu = this.lowCpuMode;
     const prevSmooth = this.previewCtx.imageSmoothingQuality;
     let resizedForRecord = false;
     const is4kRecord = Boolean(targetRes && targetRes.width >= 3000);
     const is2kRecord = Boolean(targetRes && targetRes.width >= 2400 && targetRes.width < 3000);
-    let recFps = this.targetFps || 30;
+    const recFps = this.targetFps || 60;
 
     if (targetRes && targetRes.width >= 1280 && targetRes.height >= 720) {
       const nextW = Math.min(3840, Math.round(targetRes.width));
@@ -713,17 +712,10 @@ export class VideoCompositor {
       }
     }
 
-    // 4K/2K recording fast-path: disable heavy Skia shadowBlur on 33MB 4K framebuffer & cap 4K to 30 FPS hardware H.264
-    if (is4kRecord) {
+    // 4K/2K recording fast-path: disable heavy Skia shadowBlur on large framebuffers while preserving full camera FPS
+    if (is4kRecord || is2kRecord) {
       this.lowCpuMode = true;
       this.previewCtx.imageSmoothingQuality = 'low';
-      recFps = 30;
-      this.targetFps = 30;
-    } else if (is2kRecord) {
-      this.lowCpuMode = true;
-      this.previewCtx.imageSmoothingQuality = 'low';
-      recFps = this.isAndroidDevice ? 30 : Math.min(60, this.targetFps || 30);
-      this.targetFps = recFps;
     }
 
     const restoreCanvasSize = () => {
@@ -735,7 +727,6 @@ export class VideoCompositor {
           this.canvas.height = prevH;
         }
       }
-      this.targetFps = prevFps;
       this.lowCpuMode = prevLowCpu;
       this.previewCtx.imageSmoothingQuality = prevSmooth;
     };

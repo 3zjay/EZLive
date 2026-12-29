@@ -2300,7 +2300,7 @@ export default function StudioPage() {
       } else {
         const resTag =
           targetRecRes.width >= 3000
-            ? '4K UHD (30 FPS)'
+            ? '4K UHD (3840×2160)'
             : targetRecRes.width >= 2400
               ? '2K QHD'
               : targetRecRes.width >= 1920
