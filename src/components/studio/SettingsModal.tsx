@@ -12,8 +12,20 @@ import {
   Download,
   Upload,
   RotateCcw,
+  HardDrive,
+  FolderOpen,
+  Play,
 } from 'lucide-react';
-import { StreamSettings } from '@/types/broadcast';
+import {
+  RecordingFormatPreference,
+  RecordingQualityPreset,
+  StreamSettings,
+} from '@/types/broadcast';
+import {
+  DEFAULT_RECORDING_SETTINGS,
+  LastRecordingInfo,
+  RecordingState,
+} from '@/services/recorder';
 import { useAuth } from '@/context/AuthContext';
 import { isSyntheticBrandEmail } from '@/services/scoreboardSync';
 import { autoLinkFacebookToProfile } from '@/services/firebase';
@@ -33,6 +45,13 @@ interface SettingsModalProps {
   onExportScenes: () => void;
   onImportScenes: (jsonString: string) => void;
   onResetScenes: () => void;
+  recordingState?: RecordingState;
+  lastRecording?: LastRecordingInfo | null;
+  saveFolderName?: string;
+  supportsCustomFolder?: boolean;
+  onPickSaveFolder?: () => Promise<void> | void;
+  onClearSaveFolder?: () => void;
+  onDownloadRecording?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -49,8 +68,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onExportScenes,
   onImportScenes,
   onResetScenes,
+  recordingState,
+  lastRecording,
+  saveFolderName = '',
+  supportsCustomFolder = false,
+  onPickSaveFolder,
+  onClearSaveFolder,
+  onDownloadRecording,
 }) => {
-  const [activeTab, setActiveTab] = useState<'video' | 'overlay' | 'facebook' | 'scenes'>('video');
+  const [activeTab, setActiveTab] = useState<'video' | 'recording' | 'overlay' | 'facebook' | 'scenes'>('video');
   const [localSettings, setLocalSettings] = useState<StreamSettings>(settings);
   const [prevSettings, setPrevSettings] = useState<StreamSettings>(settings);
   const [showStreamKey, setShowStreamKey] = useState(false);
@@ -123,6 +149,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <Camera size={14} /> Camera & Audio
+          </button>
+
+          <button
+            onClick={() => setActiveTab('recording')}
+            className={`py-3 px-3 sm:px-3.5 font-bold text-xs uppercase tracking-wider border-b-2 flex items-center gap-2 whitespace-nowrap shrink-0 transition ${
+              activeTab === 'recording'
+                ? 'border-[#e8430a] text-[#fbbf24]'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <HardDrive size={14} /> Recording
           </button>
 
           <button
@@ -290,6 +327,265 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* TAB 1B: Recording Settings & Instant Playback */}
+          {activeTab === 'recording' && (() => {
+            const recCfg = { ...DEFAULT_RECORDING_SETTINGS, ...(localSettings.recordingSettings || {}) };
+            const updateRec = (partial: Partial<typeof recCfg>) => {
+              setLocalSettings((prev) => ({
+                ...prev,
+                recordingSettings: { ...DEFAULT_RECORDING_SETTINGS, ...(prev.recordingSettings || {}), ...partial },
+              }));
+            };
+            const samplePrefix = (recCfg.filenamePrefix || 'hoopculture')
+              .replace(/[^a-zA-Z0-9_-]/g, '_')
+              .replace(/_+/g, '_');
+            const sampleExt = recCfg.format === 'webm' ? 'webm' : 'mp4';
+            const sampleFile = `${samplePrefix}${recCfg.includeTeamNames ? '_BAR_vs_PIN' : '_Court1'}_2026-12-28T23-30.${sampleExt}`;
+
+            return (
+              <div className="space-y-4">
+                {/* Save Location */}
+                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <FolderOpen size={15} className="text-[#fbbf24]" />
+                      <span className="font-bold text-white text-xs uppercase tracking-wider">
+                        Save Location
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#e8430a]/15 border border-[#e8430a]/40 text-[#fbbf24]">
+                      {saveFolderName ? `Folder: ${saveFolderName}` : 'Browser Downloads'}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {saveFolderName
+                      ? `Recordings save directly into your chosen folder "${saveFolderName}" (falls back to Downloads if disconnected).`
+                      : 'Recordings save automatically to your device Downloads folder when you stop recording:'}
+                  </p>
+
+                  {!saveFolderName && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[10.5px]">
+                      <div className="bg-slate-900 border border-slate-800 rounded-lg p-2">
+                        <div className="font-bold text-white">Windows / Mac</div>
+                        <div className="text-slate-400">Downloads folder</div>
+                      </div>
+                      <div className="bg-slate-900 border border-slate-800 rounded-lg p-2">
+                        <div className="font-bold text-white">iPhone / iPad</div>
+                        <div className="text-slate-400">Files app → Downloads</div>
+                      </div>
+                      <div className="bg-slate-900 border border-slate-800 rounded-lg p-2">
+                        <div className="font-bold text-white">Android / Fold</div>
+                        <div className="text-slate-400">My Files → Downloads</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {supportsCustomFolder && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onPickSaveFolder?.()}
+                        className="px-3.5 py-2 rounded-lg bg-[#e8430a] hover:bg-[#ff5a1f] text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <FolderOpen size={13} />
+                        <span>{saveFolderName ? 'Change Save Folder' : 'Choose Custom Save Folder'}</span>
+                      </button>
+                      {saveFolderName && (
+                        <button
+                          type="button"
+                          onClick={() => onClearSaveFolder?.()}
+                          className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer"
+                        >
+                          Reset to Downloads
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Video Quality & Bitrate */}
+                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                  <div className="font-bold text-white text-xs uppercase tracking-wider">
+                    Video Quality (Bitrate)
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {(
+                      [
+                        { id: 'standard_4m', title: '4 Mbps', sub: 'Standard • ~1.8 GB/hr' },
+                        { id: 'high_6m', title: '6 Mbps', sub: 'High (Default) • ~2.7 GB/hr' },
+                        { id: 'pro_10m', title: '10 Mbps', sub: 'Pro • ~4.5 GB/hr' },
+                        { id: 'ultra_15m', title: '15 Mbps', sub: 'Ultra • ~6.8 GB/hr' },
+                      ] as { id: RecordingQualityPreset; title: string; sub: string }[]
+                    ).map((q) => {
+                      const active = recCfg.quality === q.id;
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => updateRec({ quality: q.id })}
+                          className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                            active
+                              ? 'bg-[#e8430a]/20 border-[#e8430a] text-white'
+                              : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="font-bold text-xs">{q.title}</div>
+                          <div className={`text-[9.5px] mt-0.5 ${active ? 'text-[#fbbf24]' : 'text-slate-500'}`}>
+                            {q.sub}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Format & Audio Bitrate */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1.5">
+                        File Format
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { id: 'auto', label: 'Auto (MP4)' },
+                            { id: 'mp4', label: 'MP4' },
+                            { id: 'webm', label: 'WebM' },
+                          ] as { id: RecordingFormatPreference; label: string }[]
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => updateRec({ format: f.id })}
+                            className={`h-9 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                              recCfg.format === f.id
+                                ? 'bg-[#e8430a]/20 border-[#e8430a] text-[#fbbf24]'
+                                : 'bg-slate-900 border-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1.5">
+                        Audio Quality
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([128, 192, 256] as const).map((kbps) => (
+                          <button
+                            key={kbps}
+                            type="button"
+                            onClick={() => updateRec({ audioBitrateKbps: kbps })}
+                            className={`h-9 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                              recCfg.audioBitrateKbps === kbps
+                                ? 'bg-[#e8430a]/20 border-[#e8430a] text-[#fbbf24]'
+                                : 'bg-slate-900 border-slate-800 text-slate-400'
+                            }`}
+                          >
+                            {kbps} kbps
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Filename & Behavior */}
+                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
+                  <div className="font-bold text-white text-xs uppercase tracking-wider">
+                    File Naming &amp; Auto-Save
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                      Filename Prefix
+                    </label>
+                    <input
+                      type="text"
+                      value={recCfg.filenamePrefix}
+                      onChange={(e) => updateRec({ filenamePrefix: e.target.value })}
+                      placeholder="hoopculture"
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-xs focus:outline-none focus:border-[#e8430a]"
+                    />
+                    <div className="mt-1.5 text-[10px] font-mono text-slate-400 truncate">
+                      Example: <span className="text-[#fbbf24]">{sampleFile}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updateRec({ includeTeamNames: !recCfg.includeTeamNames })}
+                      className={`h-10 rounded-xl border px-3 flex items-center justify-between text-xs font-bold cursor-pointer ${
+                        recCfg.includeTeamNames
+                          ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <span>Include Team Names</span>
+                      <span>{recCfg.includeTeamNames ? 'ON' : 'OFF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => updateRec({ autoDownloadOnStop: !recCfg.autoDownloadOnStop })}
+                      className={`h-10 rounded-xl border px-3 flex items-center justify-between text-xs font-bold cursor-pointer ${
+                        recCfg.autoDownloadOnStop
+                          ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <span>Auto-Save on Stop</span>
+                      <span>{recCfg.autoDownloadOnStop ? 'ON' : 'OFF'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Latest Test Recording Playback */}
+                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-1.5">
+                      <Play size={13} className="text-emerald-400" />
+                      <span>Latest Test Recording Preview</span>
+                    </div>
+                    {lastRecording && (
+                      <span className="text-[10px] font-mono text-[#fbbf24]">
+                        {(lastRecording.bytes / (1024 * 1024)).toFixed(2)} MB • .{lastRecording.extension}
+                      </span>
+                    )}
+                  </div>
+
+                  {lastRecording && !recordingState?.isRecording ? (
+                    <div className="space-y-2.5">
+                      <video
+                        src={lastRecording.url}
+                        controls
+                        playsInline
+                        className="w-full rounded-xl bg-black aspect-video border border-slate-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onDownloadRecording?.()}
+                        className="w-full h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Download size={14} />
+                        <span>Save Recording Copy Now</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      {recordingState?.isRecording
+                        ? 'Recording in progress — stop recording to watch and test your video & mic audio here.'
+                        : 'Tap REC in the top bar to record a quick test clip — it will appear right here for instant playback.'}
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* TAB 2: Scoreboard Sync (Hoop Culture Realtime Integration) */}
           {activeTab === 'overlay' && (

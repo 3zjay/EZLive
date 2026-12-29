@@ -1,3 +1,9 @@
+import {
+  RecordingFormatPreference,
+  RecordingQualityPreset,
+  RecordingSettings,
+} from '@/types/broadcast';
+
 export interface RecordingState {
   isRecording: boolean;
   isPaused: boolean;
@@ -5,6 +11,43 @@ export interface RecordingState {
   recordedBytes: number;
   mimeType: string;
   hasReplayClip?: boolean;
+}
+
+export interface LastRecordingInfo {
+  url: string;
+  bytes: number;
+  mimeType: string;
+  extension: string;
+}
+
+export const DEFAULT_RECORDING_SETTINGS: RecordingSettings = {
+  quality: 'high_6m',
+  format: 'auto',
+  filenamePrefix: 'hoopculture',
+  includeTeamNames: true,
+  autoDownloadOnStop: true,
+  audioBitrateKbps: 192,
+};
+
+const QUALITY_BITRATE_MAP: Record<RecordingQualityPreset, number> = {
+  standard_4m: 4_000_000,
+  high_6m: 6_000_000,
+  pro_10m: 10_000_000,
+  ultra_15m: 15_000_000,
+};
+
+interface DirectoryWritableHandle {
+  write: (data: Blob) => Promise<void>;
+  close: () => Promise<void>;
+}
+
+interface DirectoryFileHandle {
+  createWritable: () => Promise<DirectoryWritableHandle>;
+}
+
+interface CustomDirectoryHandle {
+  name: string;
+  getFileHandle: (name: string, options: { create: boolean }) => Promise<DirectoryFileHandle>;
 }
 
 export class BroadcastRecorder {
@@ -15,6 +58,8 @@ export class BroadcastRecorder {
   private stateChangeCallback: ((state: RecordingState) => void) | null = null;
   private totalBytes: number = 0;
   private selectedMimeType: string = '';
+  private lastRecordingPreviewUrl: string | null = null;
+  private saveDirHandle: CustomDirectoryHandle | null = null;
 
   // Rolling OBS Replay Buffer (self-contained 10-second clips)
   private replayRecorder: MediaRecorder | null = null;
@@ -26,18 +71,69 @@ export class BroadcastRecorder {
     this.stateChangeCallback = callback;
   }
 
-  public getSupportedMimeType(): string {
-    const candidateTypes = [
+  public isCustomFolderSupported(): boolean {
+    return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+  }
+
+  public getSaveDirectoryName(): string {
+    return this.saveDirHandle?.name || '';
+  }
+
+  public async pickSaveDirectory(): Promise<string | null> {
+    if (!this.isCustomFolderSupported()) return null;
+    try {
+      const picker = (
+        window as unknown as {
+          showDirectoryPicker: (opts: { mode: string }) => Promise<CustomDirectoryHandle>;
+        }
+      ).showDirectoryPicker;
+      const handle = await picker({ mode: 'readwrite' });
+      if (handle) {
+        this.saveDirHandle = handle;
+        return handle.name;
+      }
+      return null;
+    } catch {
+      // User cancelled folder picker or browser denied access
+      return null;
+    }
+  }
+
+  public clearSaveDirectory(): void {
+    this.saveDirHandle = null;
+  }
+
+  public getLastRecordingInfo(): LastRecordingInfo | null {
+    if (!this.lastRecordingPreviewUrl || this.recordedChunks.length === 0) return null;
+    const extension = this.selectedMimeType && this.selectedMimeType.includes('webm') ? 'webm' : 'mp4';
+    return {
+      url: this.lastRecordingPreviewUrl,
+      bytes: this.totalBytes,
+      mimeType: this.selectedMimeType || (extension === 'webm' ? 'video/webm' : 'video/mp4'),
+      extension,
+    };
+  }
+
+  public getSupportedMimeType(formatPref: RecordingFormatPreference = 'auto'): string {
+    if (typeof MediaRecorder === 'undefined') {
+      return '';
+    }
+
+    const mp4Candidates = [
       'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
+      'video/mp4; codecs="avc1"',
       'video/mp4',
+    ];
+    const webmCandidates = [
       'video/webm; codecs="vp9, opus"',
       'video/webm; codecs="vp8, opus"',
       'video/webm',
     ];
 
-    if (typeof MediaRecorder === 'undefined') {
-      return '';
-    }
+    const candidateTypes =
+      formatPref === 'webm'
+        ? [...webmCandidates, ...mp4Candidates]
+        : [...mp4Candidates, ...webmCandidates];
 
     for (const type of candidateTypes) {
       if (MediaRecorder.isTypeSupported(type)) {
@@ -50,7 +146,7 @@ export class BroadcastRecorder {
 
   public startReplayBuffer(stream: MediaStream) {
     this.stopReplayBuffer();
-    const mimeType = this.getSupportedMimeType();
+    const mimeType = this.getSupportedMimeType('auto');
 
     const startSegment = () => {
       try {
@@ -109,9 +205,8 @@ export class BroadcastRecorder {
   }
 
   public getInstantReplayUrl(): string | null {
-    // If we have a completed rolling segment, return it; otherwise flush current chunks
     if (this.replayChunks.length > 0) {
-      const mimeType = this.selectedMimeType || this.getSupportedMimeType() || 'video/mp4';
+      const mimeType = this.selectedMimeType || this.getSupportedMimeType('auto') || 'video/mp4';
       const currentBlob = new Blob(this.replayChunks, { type: mimeType });
       if (currentBlob.size > 10000) {
         if (this.latestReplayBlobUrl) {
@@ -120,25 +215,32 @@ export class BroadcastRecorder {
         this.latestReplayBlobUrl = URL.createObjectURL(currentBlob);
       }
     } else if (this.recordedChunks.length > 0) {
-      const mimeType = this.selectedMimeType || this.getSupportedMimeType() || 'video/mp4';
+      const mimeType = this.selectedMimeType || this.getSupportedMimeType('auto') || 'video/mp4';
       const currentBlob = new Blob(this.recordedChunks, { type: mimeType });
       return URL.createObjectURL(currentBlob);
     }
     return this.latestReplayBlobUrl;
   }
 
-  public start(stream: MediaStream): boolean {
+  public start(stream: MediaStream, settings?: Partial<RecordingSettings>): boolean {
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
       return false;
     }
 
+    const cfg: RecordingSettings = { ...DEFAULT_RECORDING_SETTINGS, ...(settings || {}) };
+
+    if (this.lastRecordingPreviewUrl) {
+      URL.revokeObjectURL(this.lastRecordingPreviewUrl);
+      this.lastRecordingPreviewUrl = null;
+    }
+
     this.recordedChunks = [];
     this.totalBytes = 0;
-    this.selectedMimeType = this.getSupportedMimeType();
+    this.selectedMimeType = this.getSupportedMimeType(cfg.format);
 
     const options: MediaRecorderOptions = {
-      videoBitsPerSecond: 6000000, // 6 Mbps for high-quality basketball broadcast
-      audioBitsPerSecond: 192000,  // 192 kbps audio
+      videoBitsPerSecond: QUALITY_BITRATE_MAP[cfg.quality] || 6_000_000,
+      audioBitsPerSecond: (cfg.audioBitrateKbps || 192) * 1000,
     };
 
     if (this.selectedMimeType) {
@@ -208,24 +310,48 @@ export class BroadcastRecorder {
           type: this.selectedMimeType || 'video/mp4',
         });
 
+        if (this.lastRecordingPreviewUrl) {
+          URL.revokeObjectURL(this.lastRecordingPreviewUrl);
+        }
+        this.lastRecordingPreviewUrl =
+          finalBlob.size > 0 ? URL.createObjectURL(finalBlob) : null;
+
         this.notifyState();
-        resolve(finalBlob);
+        resolve(finalBlob.size > 0 ? finalBlob : null);
       };
 
       this.mediaRecorder.stop();
     });
   }
 
-  public downloadRecording(filenamePrefix: string = 'hooptimes_game') {
-    if (this.recordedChunks.length === 0) return;
+  public async saveRecording(
+    filenamePrefix: string = 'hoopculture_game'
+  ): Promise<{ filename: string; location: 'folder' | 'downloads' } | null> {
+    if (this.recordedChunks.length === 0) return null;
 
-    const extension = (this.selectedMimeType && this.selectedMimeType.includes('mp4')) ? 'mp4' : 'webm';
+    const extension = this.selectedMimeType && this.selectedMimeType.includes('webm') ? 'webm' : 'mp4';
     const blob = new Blob(this.recordedChunks, {
-      type: this.selectedMimeType || 'video/mp4',
+      type: this.selectedMimeType || (extension === 'webm' ? 'video/webm' : 'video/mp4'),
     });
 
+    const cleanPrefix =
+      filenamePrefix.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') ||
+      'hoopculture';
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const filename = `${filenamePrefix}_${timestamp}.${extension}`;
+    const filename = `${cleanPrefix}_${timestamp}.${extension}`;
+
+    // Save directly to user-selected custom folder when supported and chosen (Chrome/Edge Desktop)
+    if (this.saveDirHandle) {
+      try {
+        const fileHandle = await this.saveDirHandle.getFileHandle(filename, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return { filename, location: 'folder' };
+      } catch (err) {
+        console.warn('Custom folder write failed, falling back to browser Downloads:', err);
+      }
+    }
 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -239,6 +365,12 @@ export class BroadcastRecorder {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }, 2000);
+
+    return { filename, location: 'downloads' };
+  }
+
+  public downloadRecording(filenamePrefix: string = 'hoopculture_game') {
+    void this.saveRecording(filenamePrefix);
   }
 
   private notifyState() {

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { VideoCompositor } from '@/services/compositor';
-import { BroadcastRecorder, RecordingState } from '@/services/recorder';
+import { BroadcastRecorder, DEFAULT_RECORDING_SETTINGS, LastRecordingInfo, RecordingState } from '@/services/recorder';
 import { OverlayBridge } from '@/services/overlayBridge';
 import { scoreboardSync, resolveScoreboardSessionUser, isSyntheticBrandEmail } from '@/services/scoreboardSync';
 import { SceneStorage, DEFAULT_OBS_SCENES } from '@/services/sceneStorage';
@@ -98,6 +98,7 @@ const DEFAULT_SETTINGS: StreamSettings = {
   targetResolution: '720p30',
   performanceProfile: 'auto',
   enableReplayBuffer: false,
+  recordingSettings: DEFAULT_RECORDING_SETTINGS,
   overlayUrl: 'https://scoreboard.hoopculture.ca',
   usePostMessageBridge: true,
   transitionType: 'stinger',
@@ -781,6 +782,8 @@ export default function StudioPage() {
     recordedBytes: 0,
     mimeType: '',
   });
+  const [saveFolderName, setSaveFolderName] = useState<string>('');
+  const [lastRecording, setLastRecording] = useState<LastRecordingInfo | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
 
   // Clean up any stale dummy IDs from previous sessions
@@ -2105,6 +2108,56 @@ export default function StudioPage() {
   };
 
   // Recording
+  const buildRecordingFilenamePrefix = useCallback(() => {
+    const recCfg = { ...DEFAULT_RECORDING_SETTINGS, ...(settings.recordingSettings || {}) };
+    const base = (recCfg.filenamePrefix || 'hoopculture')
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_|_$/g, '') || 'hoopculture';
+    if (recCfg.includeTeamNames) {
+      const away = (scoreboard.awayAbbr || scoreboard.awayName || scoreboard.awayTeam || 'AWAY')
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .slice(0, 6)
+        .toUpperCase();
+      const home = (scoreboard.homeAbbr || scoreboard.homeName || scoreboard.homeTeam || 'HOME')
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .slice(0, 6)
+        .toUpperCase();
+      return `${base}_${away}_vs_${home}`;
+    }
+    const courtTag = (profile?.assignedCourt || 'Court1').replace(/[^a-zA-Z0-9]/g, '_');
+    return `${base}_${courtTag}`;
+  }, [settings.recordingSettings, scoreboard, profile?.assignedCourt]);
+
+  const handlePickSaveFolder = useCallback(async () => {
+    if (!recorderRef.current) return;
+    const picked = await recorderRef.current.pickSaveDirectory();
+    if (picked) {
+      setSaveFolderName(picked);
+      showStudioToast(`Recordings will save to folder "${picked}"`, 'success');
+    }
+  }, [showStudioToast]);
+
+  const handleClearSaveFolder = useCallback(() => {
+    recorderRef.current?.clearSaveDirectory();
+    setSaveFolderName('');
+    showStudioToast('Recording save location reset to Browser Downloads', 'info');
+  }, [showStudioToast]);
+
+  const handleDownloadRecording = useCallback(async () => {
+    if (!recorderRef.current) return;
+    const saved = await recorderRef.current.saveRecording(buildRecordingFilenamePrefix());
+    if (!saved) {
+      showStudioToast('No recording available to save yet.', 'warn');
+      return;
+    }
+    if (saved.location === 'folder') {
+      showStudioToast(`Saved ${saved.filename} to "${saveFolderName}"`, 'success');
+    } else {
+      showStudioToast(`Saved ${saved.filename} to Downloads`, 'success');
+    }
+  }, [buildRecordingFilenamePrefix, saveFolderName, showStudioToast]);
+
   const handleToggleRecording = async () => {
     if (!recorderRef.current || !compositorRef.current) {
       showStudioToast('Recording engine is warming up — try again.', 'warn');
@@ -2113,27 +2166,26 @@ export default function StudioPage() {
 
     if (recordingState.isRecording) {
       const blob = await recorderRef.current.stop();
+      setLastRecording(recorderRef.current.getLastRecordingInfo());
       if (blob) {
-        handleDownloadRecording();
-        showStudioToast('Saving local MP4 recording...', 'success');
+        if (settings.recordingSettings?.autoDownloadOnStop !== false) {
+          await handleDownloadRecording();
+        } else {
+          showStudioToast('Recording ready — open Settings → Recording to preview & save', 'success');
+        }
       } else {
         showStudioToast('Recording stopped.', 'info');
       }
     } else {
+      compositorRef.current.resumeAudio();
+      setLastRecording(null);
       const compositeStream = compositorRef.current.getCompositeStream(mediaStreamRef.current);
-      const success = recorderRef.current.start(compositeStream);
+      const success = recorderRef.current.start(compositeStream, settings.recordingSettings);
       if (!success) {
         showStudioToast('Recording unavailable on this browser — check camera permissions.', 'warn');
       } else {
-        showStudioToast('Recording local MP4...', 'success');
+        showStudioToast('Recording started — tap REC again to stop & save', 'success');
       }
-    }
-  };
-
-  const handleDownloadRecording = () => {
-    if (recorderRef.current) {
-      const courtTag = (profile?.assignedCourt || 'Court1').replace(/[^a-zA-Z0-9]/g, '_');
-      recorderRef.current.downloadRecording(`hoopculture_${courtTag}`);
     }
   };
 
@@ -3068,6 +3120,13 @@ export default function StudioPage() {
         audioDevices={audioDevices}
         selectedVideoDeviceId={selectedVideoDeviceId}
         selectedAudioDeviceId={selectedAudioDeviceId}
+        recordingState={recordingState}
+        lastRecording={lastRecording}
+        saveFolderName={saveFolderName}
+        supportsCustomFolder={typeof window !== 'undefined' && 'showDirectoryPicker' in window}
+        onPickSaveFolder={handlePickSaveFolder}
+        onClearSaveFolder={handleClearSaveFolder}
+        onDownloadRecording={handleDownloadRecording}
         onSelectVideoDevice={(id) => {
           setSelectedVideoDeviceId(id);
           startCamera(facingMode, id, selectedAudioDeviceId);
