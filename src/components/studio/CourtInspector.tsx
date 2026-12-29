@@ -33,6 +33,10 @@ import {
   Grid,
   FlipHorizontal,
   Flashlight,
+  Users,
+  UserPlus,
+  UserMinus,
+  Headphones,
 } from 'lucide-react';
 import {
   ActiveScoreboardStyle,
@@ -58,6 +62,11 @@ import { ProCameraCapabilities, ProCameraSettings } from '@/components/studio/Pr
 import { RecordingState } from '@/services/recorder';
 import { resolveScoreboardSessionUser } from '@/services/scoreboardSync';
 import { StudioPanelTab } from '@/components/studio/CourtGlassControls';
+import {
+  GuestConnectionState,
+  GuestDisplayMode,
+  GuestParticipantInfo,
+} from '@/services/guestRtc';
 
 const DEFAULT_HOOP_CULTURE_LOGO = '/hc-live-app-icon.png';
 
@@ -522,6 +531,19 @@ interface CourtInspectorProps {
   onUpdateTicker: (config: NewsTickerConfig) => void;
   activeBanner: StreamlabsBanner | null;
   onToggleBanner: (banner: StreamlabsBanner | null) => void;
+
+  // Live WebRTC Guest Greenroom
+  guestState?: GuestConnectionState;
+  guestInfo?: GuestParticipantInfo | null;
+  guestStream?: MediaStream | null;
+  guestDisplayMode?: GuestDisplayMode;
+  guestAudioMuted?: boolean;
+  guestMonitorAudio?: boolean;
+  onChangeGuestMode?: (mode: GuestDisplayMode) => void;
+  onToggleGuestAudioMuted?: () => void;
+  onToggleGuestMonitorAudio?: () => void;
+  onOpenGuestInvite?: () => void;
+  onKickGuest?: () => void;
 }
 
 export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
@@ -590,7 +612,32 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     onUpdateTicker,
     activeBanner,
     onToggleBanner,
+    guestState = 'idle',
+    guestInfo = null,
+    guestStream = null,
+    guestDisplayMode = 'off',
+    guestAudioMuted = false,
+    guestMonitorAudio = false,
+    onChangeGuestMode,
+    onToggleGuestAudioMuted,
+    onToggleGuestMonitorAudio,
+    onOpenGuestInvite,
+    onKickGuest,
   } = props;
+
+  const guestPreviewRef = useRef<HTMLVideoElement | null>(null);
+  React.useEffect(() => {
+    const el = guestPreviewRef.current;
+    if (!el) return;
+    if (guestStream) {
+      if (el.srcObject !== guestStream) {
+        el.srcObject = guestStream;
+      }
+      el.play().catch(() => {});
+    } else {
+      el.srcObject = null;
+    }
+  }, [guestStream, activeTab]);
 
   const [internalLayersSubMode, setInternalLayersSubMode] = useState<'layers' | 'scoreboard'>('layers');
   const [scoreboardSubMode, setScoreboardSubMode] = useState<'control' | 'shotclock' | 'camera'>('control');
@@ -855,6 +902,146 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 ))}
               </select>
             </div>
+          </RackModule>
+
+          {/* Live WebRTC Guest Greenroom (Intermission / Interview Remote Phone) */}
+          <RackModule
+            title="Guest Greenroom (WebRTC)"
+            rightSlot={
+              <span
+                className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-black uppercase border ${
+                  guestState === 'connected' && guestDisplayMode !== 'off'
+                    ? 'bg-red-600/90 border-red-400 text-white animate-pulse'
+                    : guestState === 'connected'
+                      ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300'
+                      : guestState === 'connecting'
+                        ? 'bg-[#fbbf24]/20 border-[#fbbf24]/60 text-[#fbbf24]'
+                        : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/60'
+                }`}
+              >
+                {guestState === 'connected' && guestDisplayMode !== 'off'
+                  ? `ON AIR • ${guestDisplayMode.toUpperCase()}`
+                  : guestState === 'connected'
+                    ? 'BACKSTAGE'
+                    : guestState === 'connecting'
+                      ? 'CONNECTING'
+                      : 'READY'}
+              </span>
+            }
+          >
+            {guestState === 'connected' || guestState === 'connecting' ? (
+              <div className="space-y-2">
+                <div className="relative w-full aspect-video rounded-lg overflow-hidden bg-black border border-[#2d2119]">
+                  <video
+                    ref={guestPreviewRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 pointer-events-none">
+                    <span className="px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-bold text-white truncate">
+                      {guestInfo?.name || 'Remote Guest'}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-mono text-[#fbbf24] shrink-0">
+                      {guestInfo?.role || 'Guest'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 4-Key Live Layout Bar */}
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { id: 'off', label: 'Off' },
+                      { id: 'full', label: 'Guest' },
+                      { id: 'split', label: 'Split' },
+                      { id: 'pip', label: 'PiP' },
+                    ] as const
+                  ).map((m) => {
+                    const active = guestDisplayMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => onChangeGuestMode?.(m.id)}
+                        className={`h-8 rounded-lg border font-condensed text-[11px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                          active
+                            ? 'bg-[#e8430a] border-[#fbbf24]/60 text-white shadow'
+                            : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Audio + Drop Row */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onToggleGuestAudioMuted?.()}
+                    className={`h-8 rounded-lg border px-2 flex items-center justify-center gap-1 font-condensed text-[10.5px] font-black uppercase tracking-wider touch-manipulation cursor-pointer ${
+                      guestAudioMuted
+                        ? 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                        : 'bg-[#110c09] border-emerald-500/40 text-emerald-300'
+                    }`}
+                    title="Mute or unmute guest voice on the live stream"
+                  >
+                    {guestAudioMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                    <span>{guestAudioMuted ? 'Mic Muted' : 'Mic Live'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleGuestMonitorAudio?.()}
+                    className={`h-8 rounded-lg border px-2 flex items-center justify-center gap-1 font-condensed text-[10.5px] font-black uppercase tracking-wider touch-manipulation cursor-pointer ${
+                      guestMonitorAudio
+                        ? 'bg-[#fbbf24]/20 border-[#fbbf24] text-[#fbbf24]'
+                        : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/75'
+                    }`}
+                    title="Play guest audio through this device speaker"
+                  >
+                    <Headphones size={12} />
+                    <span>{guestMonitorAudio ? 'Hear ON' : 'Hear OFF'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenGuestInvite?.()}
+                    className="h-8 rounded-lg border border-[#2d2119] bg-[#110c09] hover:border-[#ff6b1a]/50 text-[#d6cbbd] font-condensed text-[10.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <UserPlus size={12} />
+                    <span>Invite Link</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onKickGuest?.()}
+                    className="h-8 rounded-lg border border-rose-500/35 bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 font-condensed text-[10.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <UserMinus size={12} />
+                    <span>Drop Guest</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="text-[11px] text-[#d6cbbd]/70 flex items-center gap-1.5">
+                  <Users size={13} className="text-[#fbbf24] shrink-0" />
+                  <span>Bring a second phone live for Intermission or Interview.</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenGuestInvite?.()}
+                  className="w-full min-h-[38px] rounded-lg bg-[#e8430a]/18 hover:bg-[#e8430a]/30 border border-[#e8430a]/60 text-[#fbbf24] font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 touch-manipulation transition cursor-pointer"
+                >
+                  <UserPlus size={14} />
+                  <span>Invite Guest (Link)</span>
+                </button>
+              </div>
+            )}
           </RackModule>
 
           {/* Court Zoom & Aim Matrix */}

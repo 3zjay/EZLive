@@ -55,6 +55,13 @@ import {
 } from '@/components/studio/CourtStudioShell';
 import { useDeviceLayout } from '@/hooks/useDeviceLayout';
 import { StreamBandwidthPreset, TransitionType } from '@/types/broadcast';
+import {
+  GuestConnectionState,
+  GuestDisplayMode,
+  GuestHostSession,
+  GuestParticipantInfo,
+  sanitizeGuestRoomId,
+} from '@/services/guestRtc';
 import { useAuth } from '@/context/AuthContext';
 import { LogIn, User as UserIcon, Shield, MapPin, ChevronDown, Zap, ArrowRight } from 'lucide-react';
 
@@ -167,6 +174,16 @@ export default function StudioPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const screenShareVideoRef = useRef<HTMLVideoElement | null>(null);
+  const guestVideoRef = useRef<HTMLVideoElement | null>(null);
+  const guestHostRef = useRef<GuestHostSession | null>(null);
+
+  // Live WebRTC Guest Greenroom State
+  const [guestState, setGuestState] = useState<GuestConnectionState>('waiting');
+  const [guestInfo, setGuestInfo] = useState<GuestParticipantInfo | null>(null);
+  const [guestStream, setGuestStream] = useState<MediaStream | null>(null);
+  const [guestDisplayMode, setGuestDisplayMode] = useState<GuestDisplayMode>('off');
+  const [guestAudioMuted, setGuestAudioMuted] = useState<boolean>(false);
+  const [guestMonitorAudio, setGuestMonitorAudio] = useState<boolean>(false);
 
   // Engine references
   const compositorRef = useRef<VideoCompositor | null>(null);
@@ -2433,6 +2450,87 @@ export default function StudioPage() {
     );
   }
   const resolvedSessionUser = resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email);
+  const guestRoomId = sanitizeGuestRoomId(resolvedSessionUser || user?.uid || 'hoopculture_court1');
+
+  // Start Host-side WebRTC Guest Greenroom Signaling via Firebase RTDB
+  useEffect(() => {
+    const host = new GuestHostSession(guestRoomId, {
+      onStateChange: (state, info) => {
+        setGuestState(state);
+        setGuestInfo(info);
+        if (state === 'connected' && info) {
+          showStudioToast(`${info.name} joined Backstage Greenroom`, 'success');
+        } else if (state === 'disconnected' || state === 'waiting') {
+          setGuestDisplayMode('off');
+          if (state === 'disconnected') {
+            showStudioToast('Remote guest disconnected', 'warn');
+          }
+        }
+      },
+      onRemoteStream: (stream) => {
+        setGuestStream(stream);
+        const vidEl = guestVideoRef.current;
+        if (vidEl) {
+          if (stream) {
+            if (vidEl.srcObject !== stream) {
+              vidEl.srcObject = stream;
+            }
+            vidEl.play().catch(() => {});
+          } else {
+            vidEl.srcObject = null;
+          }
+        }
+        compositorRef.current?.setGuestSource(stream ? vidEl : null, stream);
+      },
+    });
+    host.start();
+    guestHostRef.current = host;
+
+    return () => {
+      host.destroy();
+      if (guestHostRef.current === host) {
+        guestHostRef.current = null;
+      }
+      compositorRef.current?.setGuestSource(null, null);
+    };
+  }, [guestRoomId, showStudioToast]);
+
+  // Sync Guest layout, audio mute, and metadata into VideoCompositor + RTDB room meta
+  useEffect(() => {
+    const comp = compositorRef.current;
+    if (comp) {
+      comp.guestDisplayMode = guestDisplayMode;
+      comp.guestAudioMuted = guestAudioMuted;
+      comp.guestName = guestInfo?.name || '';
+      comp.guestRole = guestInfo?.role || '';
+      comp.updateGuestAudioGain();
+      if (guestStream && guestVideoRef.current) {
+        comp.setGuestSource(guestVideoRef.current, guestStream);
+      }
+    }
+    guestHostRef.current?.setOnAirStatus(guestDisplayMode);
+  }, [guestDisplayMode, guestAudioMuted, guestInfo, guestStream]);
+
+  const handleChangeGuestMode = useCallback(
+    (mode: GuestDisplayMode) => {
+      setGuestDisplayMode(mode);
+      if (mode === 'off') {
+        showStudioToast('Guest returned to Backstage', 'info');
+      } else {
+        showStudioToast(
+          `${guestInfo?.name || 'Guest'} ON AIR (${mode.toUpperCase()})`,
+          'success'
+        );
+      }
+    },
+    [guestInfo, showStudioToast]
+  );
+
+  const handleKickGuest = useCallback(async () => {
+    setGuestDisplayMode('off');
+    await guestHostRef.current?.kickGuest();
+    showStudioToast('Removed guest from Greenroom', 'info');
+  }, [showStudioToast]);
   const isScoreboardConnected = scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual';
 
   const handleSelectLeaguePack = (pack: LeaguePackId) => {
@@ -2649,6 +2747,17 @@ export default function StudioPage() {
       onUpdateTicker={setTickerConfig}
       activeBanner={activeBanner}
       onToggleBanner={setActiveBanner}
+      guestState={guestState}
+      guestInfo={guestInfo}
+      guestStream={guestStream}
+      guestDisplayMode={guestDisplayMode}
+      guestAudioMuted={guestAudioMuted}
+      guestMonitorAudio={guestMonitorAudio}
+      onChangeGuestMode={handleChangeGuestMode}
+      onToggleGuestAudioMuted={() => setGuestAudioMuted((v) => !v)}
+      onToggleGuestMonitorAudio={() => setGuestMonitorAudio((v) => !v)}
+      onOpenGuestInvite={() => setIsGuestInviteOpen(true)}
+      onKickGuest={handleKickGuest}
     />
   );
 
@@ -2687,6 +2796,13 @@ export default function StudioPage() {
         autoPlay
         playsInline
         muted
+        style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
+      />
+      <video
+        ref={guestVideoRef}
+        autoPlay
+        playsInline
+        muted={!guestMonitorAudio}
         style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
       />
 
@@ -2894,7 +3010,16 @@ export default function StudioPage() {
       />
 
       {/* Guest Invite Modal */}
-      <GuestInviteModal isOpen={isGuestInviteOpen} onClose={() => setIsGuestInviteOpen(false)} />
+      <GuestInviteModal
+        isOpen={isGuestInviteOpen}
+        onClose={() => setIsGuestInviteOpen(false)}
+        roomId={guestRoomId}
+        guestState={guestState}
+        guestInfo={guestInfo}
+        guestDisplayMode={guestDisplayMode}
+        onChangeGuestMode={handleChangeGuestMode}
+        onKickGuest={handleKickGuest}
+      />
 
       {/* Source Properties Modal */}
       <SourcePropertiesModal

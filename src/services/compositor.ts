@@ -1,5 +1,6 @@
 import { LeagueTemplateSource, PerformanceProfile, Scene, ScoreboardSource, ScoreboardState, Source, TransitionType, VideoMediaSource } from '@/types/broadcast';
 import { BrandKit, ChatMessage, NewsTickerConfig, StageLayout, StreamlabsBanner } from '@/types/streamlabs';
+import { GuestDisplayMode } from '@/services/guestRtc';
 import {
   DEFAULT_STINGER_CUT_MS,
   DEFAULT_STINGER_DURATION_MS,
@@ -19,6 +20,14 @@ export class VideoCompositor {
 
   private videoElement: HTMLVideoElement | null = null;
   private screenShareElement: HTMLVideoElement | null = null;
+  private guestVideoElement: HTMLVideoElement | null = null;
+  private guestMediaStream: MediaStream | null = null;
+  private guestAudioSourceNode: MediaStreamAudioSourceNode | null = null;
+  private guestGainNode: GainNode | null = null;
+  public guestDisplayMode: GuestDisplayMode = 'off';
+  public guestAudioMuted: boolean = false;
+  public guestName: string = '';
+  public guestRole: string = '';
   private animationFrameId: number | null = null;
   private targetFps: number = 30; // Default 30 FPS for universal smoothness across integrated GPUs, phones & tablets
   private width: number = 1920;   // Logical coordinate system (sources are always positioned in 1920x1080 space)
@@ -288,6 +297,47 @@ export class VideoCompositor {
     this.screenShareElement = video;
   }
 
+  public setGuestSource(video: HTMLVideoElement | null, stream: MediaStream | null = null) {
+    this.guestVideoElement = video;
+    this.guestMediaStream = stream;
+    this.reconnectGuestAudioNode();
+    this.updateGuestAudioGain();
+  }
+
+  private reconnectGuestAudioNode() {
+    if (this.guestAudioSourceNode) {
+      try {
+        this.guestAudioSourceNode.disconnect();
+      } catch {}
+      this.guestAudioSourceNode = null;
+    }
+    if (!this.audioContext || !this.audioDestinationNode) return;
+    if (!this.guestGainNode) {
+      this.guestGainNode = this.audioContext.createGain();
+      this.guestGainNode.connect(this.audioDestinationNode);
+    }
+    if (this.guestMediaStream && this.guestMediaStream.getAudioTracks().length > 0) {
+      try {
+        const src = this.audioContext.createMediaStreamSource(this.guestMediaStream);
+        src.connect(this.guestGainNode);
+        this.guestAudioSourceNode = src;
+      } catch (err) {
+        console.warn('Guest Web Audio mix connect failed:', err);
+      }
+    }
+  }
+
+  public updateGuestAudioGain() {
+    if (!this.guestGainNode || !this.audioContext) return;
+    const shouldHear = !this.guestAudioMuted && this.guestDisplayMode !== 'off';
+    const target = shouldHear ? 1 : 0;
+    try {
+      this.guestGainNode.gain.setTargetAtTime(target, this.audioContext.currentTime, 0.03);
+    } catch {
+      this.guestGainNode.gain.value = target;
+    }
+  }
+
   public updateScoreboard(scoreboard: ScoreboardState) {
     this.scoreboard = scoreboard;
   }
@@ -437,6 +487,18 @@ export class VideoCompositor {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
     }
+    if (this.guestAudioSourceNode) {
+      try {
+        this.guestAudioSourceNode.disconnect();
+      } catch {}
+      this.guestAudioSourceNode = null;
+    }
+    if (this.guestGainNode) {
+      try {
+        this.guestGainNode.disconnect();
+      } catch {}
+      this.guestGainNode = null;
+    }
     if (this.audioContext && this.audioContext.state !== 'closed') {
       this.audioContext.close().catch(() => {});
       this.audioContext = null;
@@ -476,30 +538,56 @@ export class VideoCompositor {
     const videoTrack = canvasStream.getVideoTracks()[0];
     const tracks: MediaStreamTrack[] = videoTrack ? [videoTrack] : [];
 
-    if (micStream && micStream.getAudioTracks().length > 0) {
-      // Direct track addition avoids AudioContext suspension on mobile iOS Safari / Android Chrome
-      tracks.push(micStream.getAudioTracks()[0]);
-    } else {
-      // Generate synthetic silent audio track so MediaRecorder and Facebook Live RTMP always have audio
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const ctx = new AudioCtx();
-        ctx.resume().catch(() => {});
+    // Web Audio mixer blends Host mic + Remote WebRTC Guest mic seamlessly into one continuous stream track
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!this.audioContext || this.audioContext.state === 'closed') {
+        this.audioContext = new AudioCtx();
+      }
+      const ctx = this.audioContext;
+      ctx.resume().catch(() => {});
+
+      if (!this.audioDestinationNode) {
+        this.audioDestinationNode = ctx.createMediaStreamDestination();
+        // Silent keepalive oscillator ensures continuous 48kHz audio clock for RTMP/MP4 even when mics are muted
         const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        gain.gain.value = 0; // complete silence
-        osc.connect(gain);
-        const dest = ctx.createMediaStreamDestination();
-        gain.connect(dest);
+        const silentGain = ctx.createGain();
+        silentGain.gain.value = 0;
+        osc.connect(silentGain);
+        silentGain.connect(this.audioDestinationNode);
         osc.start();
-        const silentTrack = dest.stream.getAudioTracks()[0];
-        if (silentTrack) {
-          tracks.push(silentTrack);
-        }
-      } catch (err) {
-        console.warn('AudioContext silent fallback error:', err);
+      }
+
+      if (this.audioSourceNode) {
+        try {
+          this.audioSourceNode.disconnect();
+        } catch {}
+        this.audioSourceNode = null;
+      }
+      if (!this.micGainNode) {
+        this.micGainNode = ctx.createGain();
+        this.micGainNode.gain.value = 1;
+        this.micGainNode.connect(this.audioDestinationNode);
+      }
+      if (micStream && micStream.getAudioTracks().length > 0) {
+        const micSrc = ctx.createMediaStreamSource(micStream);
+        micSrc.connect(this.micGainNode);
+        this.audioSourceNode = micSrc;
+      }
+
+      this.reconnectGuestAudioNode();
+      this.updateGuestAudioGain();
+
+      const mixedTrack = this.audioDestinationNode.stream.getAudioTracks()[0];
+      if (mixedTrack) {
+        tracks.push(mixedTrack);
+      }
+    } catch (err) {
+      console.warn('AudioContext mixer fallback:', err);
+      if (micStream && micStream.getAudioTracks().length > 0) {
+        tracks.push(micStream.getAudioTracks()[0]);
       }
     }
 
@@ -740,6 +828,117 @@ export class VideoCompositor {
       : hasScreenShareFeed
         ? this.screenShareElement
         : null;
+
+    const hasGuestFeed =
+      Boolean(this.guestVideoElement) &&
+      ((this.guestVideoElement?.videoWidth || 0) > 0 || (this.guestVideoElement?.readyState || 0) >= 2);
+
+    // Remote WebRTC Guest Display Modes (Intermission / Interview / Live Game)
+    if (hasGuestFeed && this.guestVideoElement && this.guestDisplayMode !== 'off') {
+      if (this.guestDisplayMode === 'full') {
+        this.drawVideoAspectFit(
+          this.guestVideoElement,
+          source.x,
+          source.y,
+          source.width,
+          source.height,
+          'cover'
+        );
+        return;
+      }
+
+      if (this.guestDisplayMode === 'split') {
+        const divider = 8;
+        const halfW = Math.floor((source.width - divider) / 2);
+
+        // Left: Host Camera
+        if (primaryVideo) {
+          this.drawVideoAspectFit(primaryVideo, source.x, source.y, halfW, source.height, 'cover');
+        } else {
+          ctx.fillStyle = '#0c0806';
+          ctx.fillRect(source.x, source.y, halfW, source.height);
+        }
+
+        // Right: Remote WebRTC Guest
+        const rightX = source.x + halfW + divider;
+        this.drawVideoAspectFit(
+          this.guestVideoElement,
+          rightX,
+          source.y,
+          source.width - halfW - divider,
+          source.height,
+          'cover'
+        );
+
+        // Obsidian divider + Fire -> Gold broadcast line
+        ctx.fillStyle = '#080605';
+        ctx.fillRect(source.x + halfW, source.y, divider, source.height);
+        const divGrad = ctx.createLinearGradient(0, source.y, 0, source.y + source.height);
+        divGrad.addColorStop(0, '#e8430a');
+        divGrad.addColorStop(0.5, '#fbbf24');
+        divGrad.addColorStop(1, '#e8430a');
+        ctx.fillStyle = divGrad;
+        ctx.fillRect(source.x + halfW + 3, source.y, 2, source.height);
+
+        // Compact speaker tags (placed below top-left bug when full-screen)
+        const tagY = source.y + (source.height >= 900 ? 74 : 14);
+        this.drawGuestNameTag('HOST', source.x + 22, tagY, '#1f2937');
+        this.drawGuestNameTag(
+          (this.guestName || 'REMOTE GUEST').toUpperCase(),
+          rightX + 18,
+          tagY,
+          '#e8430a'
+        );
+        return;
+      }
+
+      if (this.guestDisplayMode === 'pip') {
+        if (primaryVideo) {
+          this.drawVideoAspectFit(primaryVideo, source.x, source.y, source.width, source.height, source.fit);
+        } else {
+          ctx.fillStyle = '#090d16';
+          ctx.fillRect(source.x, source.y, source.width, source.height);
+        }
+
+        const pipW = Math.round(source.width * 0.25);
+        const pipH = Math.round((pipW * 9) / 16);
+        const pipX = source.x + source.width - pipW - 28;
+        const bottomSafe = source.height >= 900 ? 156 : 24;
+        const pipY = source.y + source.height - pipH - bottomSafe;
+
+        ctx.save();
+        if (!this.lowCpuMode) {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+          ctx.shadowBlur = 24;
+          ctx.shadowOffsetY = 6;
+        }
+        ctx.fillStyle = '#080605';
+        this.roundRect(ctx, pipX, pipY, pipW, pipH, 12);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+
+        ctx.save();
+        this.roundRect(ctx, pipX, pipY, pipW, pipH, 12);
+        ctx.clip();
+        this.drawVideoAspectFit(this.guestVideoElement, pipX, pipY, pipW, pipH, 'cover');
+        ctx.restore();
+
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2.5;
+        this.roundRect(ctx, pipX, pipY, pipW, pipH, 12);
+        ctx.stroke();
+
+        this.drawGuestNameTag(
+          (this.guestName || 'GUEST').toUpperCase(),
+          pipX + 10,
+          pipY + pipH - 34,
+          '#e8430a'
+        );
+        ctx.restore();
+        return;
+      }
+    }
 
     if (!primaryVideo) {
       ctx.fillStyle = '#090d16';
@@ -3534,19 +3733,34 @@ export class VideoCompositor {
     ctx.font = "800 18px 'Barlow Condensed', sans-serif";
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('COURTSIDE INTERVIEW  •  FRONT CAM', ltX + 58, ltY + 35);
+    const isRemoteGuestOnAir = this.guestDisplayMode !== 'off' && Boolean(this.guestName);
+    const eyebrowLine = isRemoteGuestOnAir
+      ? this.guestDisplayMode === 'split'
+        ? 'LIVE SPLIT INTERVIEW  •  HOST + REMOTE GUEST'
+        : 'REMOTE COURTSIDE INTERVIEW  •  LIVE WEBRTC'
+      : 'COURTSIDE INTERVIEW  •  FRONT CAM';
+    ctx.fillText(eyebrowLine, ltX + 58, ltY + 35);
 
     // Main title
     ctx.fillStyle = '#ffffff';
     ctx.font = "900 42px 'Barlow Condensed', sans-serif";
-    ctx.fillText('INTERMISSION GUEST INTERVIEW', ltX + 34, ltY + 76);
+    ctx.fillText(
+      isRemoteGuestOnAir ? this.guestName.toUpperCase() : 'INTERMISSION GUEST INTERVIEW',
+      ltX + 34,
+      ltY + 76,
+      ltW - 320
+    );
 
     // Live Matchup / Venue subtitle
     const awayName = (sb.awayName || sb.awayTeam || 'AWAY').toUpperCase();
     const homeName = (sb.homeName || sb.homeTeam || 'HOME').toUpperCase();
     const venueTxt = (sb.rp2Value ?? sb.venue ?? '').trim();
     const bcTxt = (sb.rp1Value ?? sb.broadcast ?? '').trim();
-    const subParts = [`${awayName} VS ${homeName}`];
+    const subParts: string[] = [];
+    if (isRemoteGuestOnAir && this.guestRole.trim()) {
+      subParts.push(this.guestRole.trim().toUpperCase());
+    }
+    subParts.push(`${awayName} VS ${homeName}`);
     if (venueTxt && venueTxt !== '—' && venueTxt !== '-') subParts.push(venueTxt.toUpperCase());
     if (bcTxt && bcTxt !== '—' && bcTxt !== '-') subParts.push(bcTxt.toUpperCase());
     ctx.fillStyle = 'rgba(229, 231, 235, 0.85)';
@@ -3663,6 +3877,26 @@ export class VideoCompositor {
     ctx.font = "900 16px 'Barlow Condensed', sans-serif";
     ctx.fillText(bugTagText, curX, bugY + 31);
 
+    ctx.restore();
+  }
+
+  private drawGuestNameTag(label: string, x: number, y: number, accentHex: string) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.font = "900 14px 'Barlow Condensed', sans-serif";
+    const textW = Math.min(260, ctx.measureText(label).width);
+    const w = textW + 28;
+    const h = 24;
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.84)';
+    this.roundRect(ctx, x, y, w, h, 6);
+    ctx.fill();
+    ctx.fillStyle = accentHex;
+    this.roundRect(ctx, x, y, 4, h, [6, 0, 0, 6]);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + 12, y + h / 2 + 0.5, 250);
     ctx.restore();
   }
 
