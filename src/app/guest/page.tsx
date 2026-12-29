@@ -30,15 +30,15 @@ export default function GuestJoinPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4 font-sans select-none">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col items-center text-center space-y-5">
+    <div className="min-h-screen bg-[#080605] text-white flex flex-col items-center justify-center p-4 font-sans select-none">
+      <div className="w-full max-w-lg bg-[#140f0b] border border-[#3a2818] rounded-3xl p-6 shadow-2xl flex flex-col items-center text-center space-y-5">
         {/* Header */}
         <div className="flex items-center gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/hoop-culture-logo2.png"
+            src="/hc-live-app-icon.png"
             alt="Hoop Culture"
-            className="h-9 w-auto object-contain"
+            className="h-9 w-auto object-contain rounded-lg"
           />
           <span className="font-extrabold text-sm tracking-wide uppercase">
             Hoop Culture Guest Greenroom
@@ -46,12 +46,12 @@ export default function GuestJoinPage() {
         </div>
 
         {/* Camera Preview */}
-        <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
+        <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden border border-[#3a2818] shadow-inner flex items-center justify-center">
           <video ref={videoRef} autoPlay playsInline muted className={`w-full h-full object-cover ${isVideoOff ? 'hidden' : ''}`} />
           {isVideoOff && <div className="text-slate-500 font-bold text-sm">Camera Disabled</div>}
 
           {/* Status Badge */}
-          <div className="absolute top-3 left-3 bg-slate-950/80 backdrop-blur-md px-3 py-1 rounded-full border border-slate-800 flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+          <div className="absolute top-3 left-3 bg-[#080605]/85 backdrop-blur-md px-3 py-1 rounded-full border border-[#3a2818] flex items-center gap-1.5 text-xs font-bold text-emerald-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span>{joined ? 'Backstage Ready' : 'Testing Preview'}</span>
           </div>
@@ -62,7 +62,7 @@ export default function GuestJoinPage() {
           <button
             onClick={() => setIsMuted(!isMuted)}
             className={`p-3 rounded-full transition ${
-              isMuted ? 'bg-rose-600 text-white shadow-lg shadow-rose-950/50' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+              isMuted ? 'bg-rose-600 text-white shadow-lg shadow-rose-950/50' : 'bg-[#1d1410] text-slate-200 hover:bg-[#2a1e14] border border-[#3a2818]'
             }`}
           >
             {isMuted ? <MicOff size={18} /> : <Mic size={18} />}
@@ -71,7 +71,7 @@ export default function GuestJoinPage() {
           <button
             onClick={() => setIsVideoOff(!isVideoOff)}
             className={`p-3 rounded-full transition ${
-              isVideoOff ? 'bg-rose-600 text-white shadow-lg shadow-rose-950/50' : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+              isVideoOff ? 'bg-rose-600 text-white shadow-lg shadow-rose-950/50' : 'bg-[#1d1410] text-slate-200 hover:bg-[#2a1e14] border border-[#3a2818]'
             }`}
           >
             {isVideoOff ? <VideoOff size={18} /> : <Video size={18} />}
@@ -89,7 +89,7 @@ export default function GuestJoinPage() {
                 type="text"
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white font-bold text-xs focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[#080605] border border-[#3a2818] rounded-xl px-3.5 py-2.5 text-white font-bold text-xs focus:outline-none focus:border-emerald-500"
               />
             </div>
 
@@ -101,7 +101,7 @@ export default function GuestJoinPage() {
             </button>
           </div>
         ) : (
-          <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 w-full flex items-center justify-between text-left">
+          <div className="bg-[#080605] p-4 rounded-2xl border border-[#3a2818] w-full flex items-center justify-between text-left">
             <div>
               <div className="font-bold text-emerald-400 text-xs flex items-center gap-1.5">
                 <CheckCircle size={14} /> Connected Backstage

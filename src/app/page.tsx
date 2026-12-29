@@ -79,9 +79,9 @@ export default function LandingPage() {
           <Link href="/" className="flex items-center gap-3 shrink-0" aria-label="Hoop Culture Broadcast Studio Home">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/hoop-culture-logo2.png"
+              src="/hc-live-app-icon.png"
               alt="Hoop Culture Logo"
-              className="h-10 w-auto object-contain"
+              className="h-10 w-auto rounded-lg object-contain"
             />
             <span
               style={COND_STYLE}
@@ -957,9 +957,9 @@ export default function LandingPage() {
             <div className="flex items-center gap-3.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/hoop-culture-logo2.png"
+                src="/hc-live-app-icon.png"
                 alt="Hoop Culture Logo"
-                className="h-10 w-auto object-contain"
+                className="h-10 w-auto rounded-lg object-contain"
               />
               <div>
                 <div
@@ -1023,9 +1023,9 @@ export default function LandingPage() {
 
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/hoop-culture-logo2.png"
+              src="/hc-live-app-icon.png"
               alt="Hoop Culture"
-              className="h-14 w-auto object-contain mx-auto mb-3"
+              className="h-14 w-auto rounded-xl object-contain mx-auto mb-3"
             />
             <h3
               style={DISPLAY_STYLE}

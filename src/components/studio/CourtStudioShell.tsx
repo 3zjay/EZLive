@@ -7,18 +7,25 @@ import {
   Mic,
   Layers,
   Palette,
-  Tv,
+  Monitor,
   Zap,
   Radio,
+  Send,
   Settings,
   Plus,
-  PanelRight,
-  ArrowLeftRight,
+  PanelLeft,
+  ChevronUp,
+  ChevronDown,
+  LayoutGrid,
 } from 'lucide-react';
 import { Scene } from '@/types/broadcast';
 import { RecordingState } from '@/services/recorder';
 import { StudioPanelTab } from '@/components/studio/CourtGlassControls';
-import { getShortSceneLabel } from '@/components/studio/CourtInspector';
+import {
+  ScenePreviewGlyph,
+  getSceneVariant,
+  getShortSceneLabel,
+} from '@/components/studio/CourtInspector';
 
 function formatRecDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -31,120 +38,169 @@ function getCourtShortCode(court: string): string {
   return m ? `C${m[1]}` : 'C1';
 }
 
-/* ════ 1. FULL-WIDTH ARENA BROADCAST HEADER ════ */
-interface CourtBroadcastHeaderProps {
+/* ════ 1. UNIFIED TOP ACTION BAR (ALL 4 FORM FACTORS) ════ */
+interface CourtTopActionBarProps {
+  compact?: boolean;
+  showSidebarToggle?: boolean;
+  isSidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
   assignedCourt: string;
   isScoreboardConnected: boolean;
   isStreaming: boolean;
   recordingState: RecordingState;
   relayStats?: { connected: boolean; mbSent: string; status: string };
   resolutionPreset: '720p30' | '1080p30' | '1080p60';
-  onCycleResolution: () => void;
+  hasPlatformConnected: boolean;
+  isPopoverOpen: boolean;
+  onOpenScoreboard: () => void;
+  onTriggerInstantReplay: () => void;
   onToggleRecording: () => void;
   onToggleStreaming: () => void;
-  showConsoleToggle?: boolean;
-  isConsoleOpen?: boolean;
-  onToggleConsole?: () => void;
-  isPopoverOpen: boolean;
+  onCycleResolution: () => void;
+  onOpenPlatforms: () => void;
   onTogglePopover: () => void;
 }
 
-export const CourtBroadcastHeader: React.FC<CourtBroadcastHeaderProps> = ({
+export const CourtTopActionBar: React.FC<CourtTopActionBarProps> = ({
+  compact = false,
+  showSidebarToggle = false,
+  isSidebarOpen = true,
+  onToggleSidebar,
   assignedCourt,
   isScoreboardConnected,
   isStreaming,
   recordingState,
   relayStats,
   resolutionPreset,
-  onCycleResolution,
+  hasPlatformConnected,
+  isPopoverOpen,
+  onOpenScoreboard,
+  onTriggerInstantReplay,
   onToggleRecording,
   onToggleStreaming,
-  showConsoleToggle = false,
-  isConsoleOpen = true,
-  onToggleConsole,
-  isPopoverOpen,
+  onCycleResolution,
+  onOpenPlatforms,
   onTogglePopover,
 }) => {
   const resLabel =
     resolutionPreset === '720p30'
-      ? '720p • 30'
+      ? compact
+        ? '720p•30'
+        : '720p • 30'
       : resolutionPreset === '1080p60'
-        ? '1080p • 60'
-        : '1080p • 30';
+        ? compact
+          ? '1080p•60'
+          : '1080p • 60'
+        : compact
+          ? '1080p•30'
+          : '1080p • 30';
 
   const courtCode = getCourtShortCode(assignedCourt);
+  const btnHeight = compact ? 'h-8' : 'h-9';
 
   return (
     <header
       className="shrink-0 w-full bg-[#0f0b08] border-t-2 border-t-[#e8430a] border-b border-b-[#e8430a]/30 select-none z-30"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
+        paddingLeft: compact || (showSidebarToggle && isSidebarOpen) ? undefined : 'env(safe-area-inset-left)',
       }}
     >
-      <div className="h-[52px] px-2.5 sm:px-3.5 flex items-center justify-between gap-2">
-        {/* Left: Hoop Culture Arena Lockup + Court / Sync Telemetry */}
-        <div className="flex items-center gap-2 min-w-0">
+      <div
+        className={`${
+          compact ? 'h-11 px-1.5 sm:px-2.5 gap-1' : 'h-[52px] px-2 sm:px-3.5 gap-1.5 sm:gap-2'
+        } flex items-center justify-between min-w-0 overflow-x-auto no-scrollbar`}
+      >
+        {/* LEFT: Sidebar Restore + Brand Icon + SCORE + REPLAY */}
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 shrink-0">
+          {showSidebarToggle && !isSidebarOpen && onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              className={`${btnHeight} ${
+                compact ? 'w-8' : 'w-9'
+              } rounded-lg bg-[#1a130e] hover:bg-[#261c15] border border-[#e8430a]/45 text-[#ff6b1a] flex items-center justify-center shrink-0 touch-manipulation transition cursor-pointer`}
+              title="Show sidebar"
+              aria-label="Show sidebar"
+            >
+              <PanelLeft size={16} strokeWidth={2.2} />
+            </button>
+          )}
+
           <Link
             href="/"
-            className="flex items-center gap-2 shrink-0 touch-manipulation group"
+            className="flex items-center gap-1.5 sm:gap-2 shrink-0 touch-manipulation group"
             title="Hoop Culture Home"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/hoop-culture-logo2.png"
-              alt="Hoop Culture"
-              className="w-8 h-8 object-contain shrink-0"
+              src="/hc-live-app-icon.png"
+              alt="Hoop Culture Live"
+              className={`${compact ? 'w-7 h-7' : 'w-8 h-8'} rounded-lg object-contain shrink-0`}
             />
-            <div className="hidden xs:flex sm:flex flex-col leading-none">
-              <span className="font-condensed text-[15px] font-black uppercase tracking-[0.06em] text-white whitespace-nowrap">
-                Hoop Culture
-              </span>
-              <span className="font-condensed text-[9.5px] font-extrabold uppercase tracking-[0.2em] text-[#ff6b1a] mt-0.5 whitespace-nowrap">
-                Live Studio
-              </span>
-            </div>
+            {!compact && (
+              <div className="hidden sm:flex flex-col leading-none">
+                <span className="font-condensed text-[14px] font-black uppercase tracking-[0.06em] text-white whitespace-nowrap">
+                  Hoop Culture
+                </span>
+                <span className="font-condensed text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#ff6b1a] mt-0.5 whitespace-nowrap">
+                  Live
+                </span>
+              </div>
+            )}
           </Link>
 
-          <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-[#2d2119] shrink-0">
-            <span className="px-1.5 py-0.5 rounded bg-[#fbbf24]/15 border border-[#fbbf24]/40 font-mono text-[10px] font-black text-[#fbbf24]">
+          {!compact && (
+            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-[#fbbf24]/15 border border-[#fbbf24]/40 font-mono text-[10px] font-black text-[#fbbf24] shrink-0">
               {courtCode}
             </span>
-            <span
-              className={`px-1.5 py-0.5 rounded border text-[9.5px] font-mono font-bold uppercase tracking-wider flex items-center gap-1 ${
-                isScoreboardConnected
-                  ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300'
-                  : 'bg-[#fbbf24]/10 border-[#fbbf24]/30 text-[#fbbf24]'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isScoreboardConnected ? 'bg-emerald-400' : 'bg-[#fbbf24]'
-                }`}
-              />
-              <span>{isScoreboardConnected ? 'Synced' : 'Local'}</span>
-            </span>
-          </div>
-        </div>
+          )}
 
-        {/* Right: Sharp Rectangular Broadcast Tally Deck */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Resolution telemetry toggle */}
+          {/* SCORE quick key */}
           <button
             type="button"
-            onClick={onCycleResolution}
-            className="hidden sm:flex h-9 px-2.5 rounded-lg bg-[#16100c] hover:bg-[#221913] border border-[#2d2119] text-[10.5px] font-mono font-bold text-[#f2ede8] items-center gap-1 touch-manipulation transition cursor-pointer"
-            title="Cycle camera resolution & frame rate"
+            onClick={onOpenScoreboard}
+            className={`relative ${btnHeight} ${
+              compact ? 'px-1.5' : 'px-2 sm:px-2.5'
+            } rounded-lg border border-[#2d2119] bg-[#16100c] hover:bg-[#221913] hover:border-[#ff6b1a]/50 text-[#f2ede8] flex items-center gap-1 shrink-0 touch-manipulation transition active:scale-95 cursor-pointer`}
+            title="Open Live Scoreboard"
+            aria-label="Open Live Scoreboard"
           >
-            <span>{resLabel}</span>
+            <Monitor size={14} className={isScoreboardConnected ? 'text-emerald-400' : 'text-[#fbbf24]'} strokeWidth={2.2} />
+            <span className={`${compact ? 'hidden' : 'hidden sm:inline'} font-condensed text-[11px] font-black uppercase tracking-wider`}>
+              Score
+            </span>
+            <span
+              className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-[#0f0b08] ${
+                isScoreboardConnected ? 'bg-emerald-400' : 'bg-[#fbbf24]'
+              }`}
+            />
           </button>
 
-          {/* REC Hardware Key */}
+          {/* REPLAY quick key */}
+          <button
+            type="button"
+            onClick={onTriggerInstantReplay}
+            className={`${compact ? 'flex h-8 px-1.5' : 'hidden sm:flex h-9 px-2.5'} rounded-lg bg-[#fbbf24]/12 hover:bg-[#fbbf24]/22 border border-[#fbbf24]/45 text-[#fbbf24] items-center gap-1 shrink-0 touch-manipulation transition active:scale-95 cursor-pointer`}
+            title="Play 10s Slow-Mo Instant Replay"
+            aria-label="Play 10s Slow-Mo Instant Replay"
+          >
+            <Zap size={14} strokeWidth={2.3} />
+            <span className={`${compact ? 'hidden' : 'hidden md:inline'} font-condensed text-[11px] font-black uppercase tracking-wider`}>
+              Replay
+            </span>
+          </button>
+        </div>
+
+        {/* CENTER: Bold Rectangular REC + GO LIVE / ON AIR Hardware Keys */}
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onToggleRecording}
-            className={`relative h-9 px-2.5 sm:px-3 rounded-lg border font-mono text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 touch-manipulation transition active:scale-95 cursor-pointer ${
+            className={`relative ${btnHeight} ${
+              compact ? 'px-2 text-[10px]' : 'px-2.5 sm:px-3 text-[11px]'
+            } rounded-lg border font-mono font-black uppercase tracking-wider flex items-center gap-1.5 touch-manipulation transition active:scale-95 cursor-pointer ${
               recordingState.isRecording
                 ? 'bg-rose-600 border-rose-300 text-white shadow-[0_0_16px_rgba(225,29,72,0.5)]'
                 : 'bg-[#1a130e] hover:bg-[#261c15] border-[#3a2818] text-[#f2ede8]'
@@ -158,7 +214,7 @@ export const CourtBroadcastHeader: React.FC<CourtBroadcastHeaderProps> = ({
                   : 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.8)]'
               }`}
             />
-            <span>
+            <span className="whitespace-nowrap">
               {recordingState.isRecording
                 ? formatRecDuration(recordingState.durationSeconds)
                 : 'REC'}
@@ -168,18 +224,19 @@ export const CourtBroadcastHeader: React.FC<CourtBroadcastHeaderProps> = ({
             )}
           </button>
 
-          {/* GO LIVE Hardware Key */}
           <button
             type="button"
             onClick={onToggleStreaming}
-            className={`h-9 px-3 sm:px-4 rounded-lg border font-condensed text-[13px] font-black uppercase tracking-[0.08em] flex items-center gap-1.5 touch-manipulation transition active:scale-95 cursor-pointer ${
+            className={`${btnHeight} ${
+              compact ? 'px-2.5 text-[11.5px]' : 'px-3 sm:px-4 text-[13px]'
+            } rounded-lg border font-condensed font-black uppercase tracking-[0.08em] flex items-center gap-1.5 touch-manipulation transition active:scale-95 cursor-pointer ${
               isStreaming
                 ? 'bg-rose-600 border-[#fbbf24] text-white shadow-[0_0_22px_rgba(232,67,10,0.65)] animate-pulse'
                 : 'bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] border-[#fbbf24]/50 text-white shadow-[0_0_16px_rgba(232,67,10,0.35)] hover:brightness-110'
             }`}
             title={isStreaming ? 'End Live Broadcast' : 'Go Live'}
           >
-            <Radio size={14} strokeWidth={2.4} />
+            <Radio size={compact ? 12 : 14} strokeWidth={2.4} />
             <span className="whitespace-nowrap">
               {isStreaming
                 ? relayStats && parseFloat(relayStats.mbSent) > 0
@@ -188,29 +245,44 @@ export const CourtBroadcastHeader: React.FC<CourtBroadcastHeaderProps> = ({
                 : 'GO LIVE'}
             </span>
           </button>
+        </div>
 
-          {/* Right Console Dock Toggle (Fold/Tablet/Desktop) */}
-          {showConsoleToggle && onToggleConsole && (
-            <button
-              type="button"
-              onClick={onToggleConsole}
-              className={`w-9 h-9 rounded-lg border flex items-center justify-center touch-manipulation transition cursor-pointer ${
-                isConsoleOpen
-                  ? 'bg-[#e8430a]/18 border-[#e8430a]/55 text-[#ff6b1a]'
-                  : 'bg-[#1a130e] border-[#2d2119] text-[#d6cbbd] hover:text-white'
-              }`}
-              title={isConsoleOpen ? 'Hide control dock' : 'Show control dock'}
-              aria-label={isConsoleOpen ? 'Hide control dock' : 'Show control dock'}
-            >
-              <PanelRight size={17} strokeWidth={2} />
-            </button>
-          )}
+        {/* RIGHT: Resolution Telemetry + Platforms Sync + Settings */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onCycleResolution}
+            className={`${
+              compact ? 'flex h-8 px-1.5 text-[9.5px]' : 'hidden sm:flex h-9 px-2.5 text-[10.5px]'
+            } rounded-lg bg-[#16100c] hover:bg-[#221913] border border-[#2d2119] font-mono font-bold text-[#f2ede8] items-center gap-1 touch-manipulation transition cursor-pointer whitespace-nowrap`}
+            title="Cycle camera resolution & frame rate"
+          >
+            <span>{resLabel}</span>
+          </button>
 
-          {/* Studio Menu Key */}
+          <button
+            type="button"
+            onClick={onOpenPlatforms}
+            className={`relative ${btnHeight} ${
+              compact ? 'px-2' : 'px-2 sm:px-2.5'
+            } rounded-lg bg-[#16100c] hover:bg-[#221913] border border-[#2d2119] hover:border-[#ff6b1a]/45 text-[#f2ede8] flex items-center gap-1.5 touch-manipulation transition cursor-pointer`}
+            title="Connected Broadcast Platforms"
+            aria-label="Connected Broadcast Platforms"
+          >
+            <Send size={14} className="text-sky-300" strokeWidth={2.1} />
+            <span
+              className={`${
+                compact ? 'hidden' : 'hidden sm:inline-block'
+              } w-2 h-2 rounded-full ${hasPlatformConnected ? 'bg-emerald-400' : 'bg-[#fbbf24]'}`}
+            />
+          </button>
+
           <button
             type="button"
             onClick={onTogglePopover}
-            className={`w-9 h-9 rounded-lg border flex items-center justify-center touch-manipulation transition cursor-pointer ${
+            className={`${btnHeight} ${
+              compact ? 'w-8' : 'w-9'
+            } rounded-lg border flex items-center justify-center touch-manipulation transition cursor-pointer ${
               isPopoverOpen
                 ? 'bg-[#e8430a]/22 border-[#fbbf24]/70 text-[#fbbf24]'
                 : 'bg-[#1a130e] hover:bg-[#261c15] border-[#2d2119] text-[#f2ede8]'
@@ -218,7 +290,7 @@ export const CourtBroadcastHeader: React.FC<CourtBroadcastHeaderProps> = ({
             title="Studio Menu"
             aria-label="Open Studio Menu"
           >
-            <Settings size={17} strokeWidth={2} />
+            <Settings size={compact ? 15 : 17} strokeWidth={2} />
           </button>
         </div>
       </div>
@@ -226,280 +298,249 @@ export const CourtBroadcastHeader: React.FC<CourtBroadcastHeaderProps> = ({
   );
 };
 
-/* ════ 2. ALWAYS-VISIBLE ATEM-STYLE PROGRAM BUS (Scene Switcher Strip) ════ */
-interface CourtProgramBusProps {
-  scenes: Scene[];
-  activeSceneId: string;
-  compact?: boolean;
-  onSelectScene: (id: string) => void;
-  onAddScene: (name: string) => void;
-  onTriggerInstantReplay: () => void;
-  onTriggerTransition: () => void;
+/* ════ 2. LEFT COLLAPSIBLE SIDEBAR HEADER (FOLD / TABLET / DESKTOP) ════ */
+export const SIDEBAR_TABS: { id: Exclude<StudioPanelTab, 'scenes'>; shortLabel: string; label: string; icon: React.ReactNode }[] = [
+  { id: 'camera', shortLabel: 'CAM', label: 'Camera Control', icon: <Video size={15} strokeWidth={2.1} /> },
+  { id: 'audio', shortLabel: 'MIC', label: 'Audio Mixer', icon: <Mic size={15} strokeWidth={2.1} /> },
+  { id: 'layers', shortLabel: 'DECK', label: 'Layers & Scoreboard Deck', icon: <Layers size={15} strokeWidth={2.1} /> },
+  { id: 'brand', shortLabel: 'BRAND', label: 'Brand Kit & Graphics', icon: <Palette size={15} strokeWidth={2.1} /> },
+];
+
+interface CourtLeftSidebarHeaderProps {
+  activeTab: StudioPanelTab;
+  onSelectTab: (tab: StudioPanelTab) => void;
+  onCollapseSidebar: () => void;
 }
 
-export const CourtProgramBus: React.FC<CourtProgramBusProps> = ({
-  scenes,
-  activeSceneId,
-  compact = false,
-  onSelectScene,
-  onAddScene,
-  onTriggerInstantReplay,
-  onTriggerTransition,
+export const CourtLeftSidebarHeader: React.FC<CourtLeftSidebarHeaderProps> = ({
+  activeTab,
+  onSelectTab,
+  onCollapseSidebar,
 }) => {
   return (
     <div
-      className={`shrink-0 w-full bg-[#0f0b08] border-t border-[#2d2119] flex items-stretch gap-1.5 sm:gap-2 px-2 sm:px-3 pt-1.5 select-none ${
-        compact ? 'pb-1.5 h-[62px]' : 'h-[calc(78px+env(safe-area-inset-bottom))]'
-      }`}
-      style={
-        compact
-          ? undefined
-          : { paddingBottom: 'calc(0.375rem + env(safe-area-inset-bottom))' }
-      }
+      className="shrink-0 w-full bg-[#120e0b] border-t-2 border-t-[#e8430a] border-b border-b-[#2a1e15] px-2 pb-1.5 select-none"
+      style={{ paddingTop: 'calc(0.375rem + env(safe-area-inset-top))' }}
     >
-      {/* Left PGM Bus label + quick action keys */}
-      <div className="hidden sm:flex items-center gap-1.5 pr-2 border-r border-[#2d2119] shrink-0">
-        <div className="flex flex-col items-center justify-center px-1">
-          <span className="font-condensed text-[11px] font-black uppercase tracking-[0.14em] text-[#fbbf24] leading-none">
-            PGM
-          </span>
-          <span className="font-condensed text-[9px] font-bold uppercase tracking-[0.18em] text-[#d6cbbd]/55 leading-none mt-1">
-            BUS
-          </span>
-        </div>
-
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
-          onClick={onTriggerInstantReplay}
-          className="h-full px-2.5 rounded-lg bg-[#fbbf24]/12 hover:bg-[#fbbf24]/22 border border-[#fbbf24]/45 text-[#fbbf24] flex flex-col items-center justify-center gap-0.5 touch-manipulation transition active:scale-95 cursor-pointer"
-          title="Play 10s Slow-Mo Instant Replay"
+          onClick={onCollapseSidebar}
+          className="w-9 h-[42px] shrink-0 rounded-lg bg-[#1a130e] hover:bg-[#261c15] border border-[#2d2119] hover:border-[#e8430a]/50 text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation transition cursor-pointer"
+          title="Collapse sidebar"
+          aria-label="Collapse sidebar"
         >
-          <Zap size={15} strokeWidth={2.2} />
-          <span className="font-condensed text-[9.5px] font-black uppercase tracking-wider leading-none">
-            Replay
-          </span>
+          <PanelLeft size={16} strokeWidth={2.1} />
         </button>
 
-        <button
-          type="button"
-          onClick={onTriggerTransition}
-          className="h-full px-2.5 rounded-lg bg-[#1a130e] hover:bg-[#261c15] border border-[#3a2818] text-[#f2ede8] flex flex-col items-center justify-center gap-0.5 touch-manipulation transition active:scale-95 cursor-pointer"
-          title="Trigger Scene Transition"
-        >
-          <ArrowLeftRight size={14} strokeWidth={2.2} />
-          <span className="font-condensed text-[9.5px] font-black uppercase tracking-wider leading-none">
-            Cut
-          </span>
-        </button>
-      </div>
-
-      {/* Scrollable Illuminated Switcher Pads */}
-      <div className="flex-1 min-w-0 flex items-stretch gap-1.5 overflow-x-auto no-scrollbar">
-        {scenes.map((sc, idx) => {
-          const isActive = sc.id === activeSceneId;
-          const label = getShortSceneLabel(sc.name, sc.id);
-          const num = String(idx + 1).padStart(2, '0');
-          return (
-            <button
-              key={sc.id}
-              type="button"
-              onClick={() => onSelectScene(sc.id)}
-              className={`shrink-0 ${
-                compact ? 'min-w-[94px] max-w-[120px]' : 'min-w-[116px] max-w-[144px]'
-              } rounded-lg border flex flex-col overflow-hidden text-left touch-manipulation transition active:scale-[0.97] cursor-pointer ${
-                isActive
-                  ? 'bg-[#22140d] border-[#e8430a] shadow-[0_0_16px_rgba(232,67,10,0.3)]'
-                  : 'bg-[#17110d] hover:bg-[#211812] border-[#2d2119]'
-              }`}
-            >
-              {/* Top illuminated tally LED bar */}
-              <div
-                className={`h-1 w-full shrink-0 ${
-                  isActive ? 'bg-gradient-to-r from-[#e8430a] via-[#ff6b1a] to-[#fbbf24]' : 'bg-[#2a1f17]'
+        <div className="grid grid-cols-4 gap-1 flex-1 min-w-0">
+          {SIDEBAR_TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectTab(tab.id)}
+                className={`h-[42px] rounded-lg border flex flex-col items-center justify-center gap-0.5 touch-manipulation transition cursor-pointer ${
+                  isActive
+                    ? 'bg-[#e8430a]/20 border-[#e8430a] text-[#ff6b1a] shadow-[0_0_12px_rgba(232,67,10,0.28)]'
+                    : 'bg-[#16100c] border-[#261b14] text-[#d6cbbd]/75 hover:text-white hover:bg-[#1e1610]'
                 }`}
-              />
-              <div className="flex-1 px-2 py-1 flex flex-col justify-between min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <span
-                    className={`font-mono text-[9.5px] font-black ${
-                      isActive ? 'text-[#fbbf24]' : 'text-[#d6cbbd]/50'
-                    }`}
-                  >
-                    {num}
-                  </span>
-                  {isActive && (
-                    <span className="flex items-center gap-1 text-[8px] font-mono font-black uppercase text-[#ff6b1a]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#e8430a] animate-pulse" />
-                      LIVE
-                    </span>
-                  )}
-                </div>
-                <div
-                  className={`font-condensed ${
-                    compact ? 'text-[12px]' : 'text-[13.5px]'
-                  } font-black uppercase tracking-wide truncate leading-tight ${
-                    isActive ? 'text-white' : 'text-[#d6cbbd]/85'
-                  }`}
-                >
-                  {label}
-                </div>
-              </div>
-            </button>
-          );
-        })}
+                title={tab.label}
+                aria-label={tab.label}
+              >
+                {tab.icon}
+                <span className="font-condensed text-[9.5px] font-black uppercase tracking-[0.08em] leading-none">
+                  {tab.shortLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
 
-        {/* Add Scene Hardware Key */}
+/* ════ 3. COLLAPSIBLE BOTTOM SCENES DRAWER (FOLD / TABLET / DESKTOP) ════ */
+interface CourtBottomScenesDrawerProps {
+  isOpen: boolean;
+  onToggleOpen: () => void;
+  scenes: Scene[];
+  activeSceneId: string;
+  onSelectScene: (id: string) => void;
+  onAddScene: (name: string) => void;
+  hasLeftSidebar?: boolean;
+}
+
+export const CourtBottomScenesDrawer: React.FC<CourtBottomScenesDrawerProps> = ({
+  isOpen,
+  onToggleOpen,
+  scenes,
+  activeSceneId,
+  onSelectScene,
+  onAddScene,
+  hasLeftSidebar = true,
+}) => {
+  const activeScene = scenes.find((s) => s.id === activeSceneId) || scenes[0];
+  const activeLabel = activeScene ? getShortSceneLabel(activeScene.name, activeScene.id) : 'Court';
+
+  return (
+    <section
+      className="shrink-0 w-full bg-[#120e0b] border-t border-[#2a1e15] select-none z-20"
+      style={{
+        paddingBottom: 'env(safe-area-inset-bottom)',
+        paddingRight: 'env(safe-area-inset-right)',
+        paddingLeft: hasLeftSidebar ? undefined : 'env(safe-area-inset-left)',
+      }}
+    >
+      {/* Collapsed / Header Strip */}
+      <div className="h-[44px] px-2.5 sm:px-3.5 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onAddScene(`Scene ${scenes.length + 1}`)}
-          className={`shrink-0 ${
-            compact ? 'min-w-[54px]' : 'min-w-[66px]'
-          } rounded-lg border border-dashed border-[#3a2818] hover:border-[#ff6b1a]/70 bg-[#140e0b] hover:bg-[#1e1510] text-[#ff6b1a] flex flex-col items-center justify-center gap-0.5 touch-manipulation transition cursor-pointer`}
+          className="h-8 px-2.5 rounded-lg bg-[#1a130e] hover:bg-[#261c15] border border-[#3a2818] hover:border-[#ff6b1a]/60 text-[#ff6b1a] font-condensed text-[11px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 touch-manipulation transition cursor-pointer"
           title="Add New Scene"
         >
-          <Plus size={16} strokeWidth={2.4} />
-          <span className="font-condensed text-[9px] font-black uppercase tracking-wider leading-none">
-            New
+          <Plus size={13} strokeWidth={2.5} />
+          <span>New</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          className="flex-1 min-w-0 h-8 flex items-center justify-center gap-2 touch-manipulation cursor-pointer group"
+          title={isOpen ? 'Collapse Court Scenes' : 'Expand Court Scenes'}
+        >
+          <span className="font-condensed text-[11px] font-black uppercase tracking-[0.16em] text-[#d6cbbd]/80 group-hover:text-white whitespace-nowrap">
+            Court Scenes
+          </span>
+          <span className="text-[#d6cbbd]/40">·</span>
+          <span className="px-2 py-0.5 rounded bg-[#fbbf24]/15 border border-[#fbbf24]/45 text-[#fbbf24] font-condensed text-[11px] font-black uppercase tracking-wider truncate max-w-[200px]">
+            {activeLabel}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          className="w-8 h-8 rounded-lg bg-[#1a130e] hover:bg-[#261c15] border border-[#2d2119] text-[#d6cbbd] hover:text-white flex items-center justify-center shrink-0 touch-manipulation transition cursor-pointer"
+          title={isOpen ? 'Collapse scenes drawer' : 'Expand scenes drawer'}
+          aria-label={isOpen ? 'Collapse scenes drawer' : 'Expand scenes drawer'}
+        >
+          {isOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+        </button>
       </div>
-    </div>
+
+      {/* Expandable 16:9 Visual Scene Cards Grid */}
+      {isOpen && (
+        <div
+          className="border-t border-[#2a1e15] bg-[#0b0806] overflow-y-auto no-scrollbar p-2.5 sm:p-3"
+          style={{ height: 'clamp(210px, 40dvh, 320px)' }}
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
+            {scenes.map((sc, idx) => {
+              const isActive = sc.id === activeSceneId;
+              const label = getShortSceneLabel(sc.name, sc.id);
+              const variant = getSceneVariant(sc.name, sc.id);
+              const num = String(idx + 1).padStart(2, '0');
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => onSelectScene(sc.id)}
+                  className={`group rounded-lg overflow-hidden border text-left touch-manipulation transition active:scale-[0.98] cursor-pointer flex flex-col bg-[#140e0b] ${
+                    isActive
+                      ? 'border-[#e8430a] ring-1 ring-[#e8430a]/60 shadow-[0_0_16px_rgba(232,67,10,0.34)]'
+                      : 'border-[#2d2119] hover:border-[#ff6b1a]/50'
+                  }`}
+                >
+                  <div className="relative w-full aspect-video overflow-hidden">
+                    <ScenePreviewGlyph variant={variant} count={sc.sources.length} />
+                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-white/10 font-mono text-[9px] font-black text-[#fbbf24]">
+                      {num}
+                    </span>
+                    {isActive && (
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-[#e8430a] border border-[#fbbf24]/60 text-[8.5px] font-mono font-black uppercase tracking-wider text-white flex items-center gap-1 shadow">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                        On Air
+                      </span>
+                    )}
+                  </div>
+                  <div className="px-2 py-1.5 bg-[#16100c] border-t border-[#261b14] flex items-center justify-between gap-1">
+                    <span
+                      className={`font-condensed text-[12px] font-black uppercase tracking-wide truncate ${
+                        isActive ? 'text-white' : 'text-[#d6cbbd]/85 group-hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </span>
+                    <span className="font-mono text-[9px] text-[#d6cbbd]/45 shrink-0">{sc.sources.length}L</span>
+                  </div>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => onAddScene(`Scene ${scenes.length + 1}`)}
+              className="rounded-lg border border-dashed border-[#3a2818] hover:border-[#ff6b1a]/70 bg-[#140e0b] hover:bg-[#1d140f] text-[#ff6b1a] aspect-video flex flex-col items-center justify-center gap-1 touch-manipulation transition cursor-pointer"
+            >
+              <Plus size={20} strokeWidth={2.3} />
+              <span className="font-condensed text-[11px] font-black uppercase tracking-wider">New Scene</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 };
 
-/* ════ 3. DOCKED 5-TAB CONSOLE NAVIGATION BAR ════ */
-export const CONSOLE_TABS: { id: StudioPanelTab; shortLabel: string; label: string; icon: React.ReactNode }[] = [
+/* ════ 4. PHONE 5-KEY DOCK (PORTRAIT BOTTOM / LANDSCAPE LEFT RAIL) ════ */
+export const PHONE_DOCK_TABS: { id: StudioPanelTab; shortLabel: string; label: string; icon: React.ReactNode }[] = [
   { id: 'camera', shortLabel: 'CAM', label: 'Camera Control', icon: <Video size={16} strokeWidth={2.1} /> },
-  { id: 'scoreboard', shortLabel: 'SCORE', label: 'Live Scoreboard', icon: <Tv size={16} strokeWidth={2.1} /> },
-  { id: 'audio', shortLabel: 'MIXER', label: 'Audio Mixer', icon: <Mic size={16} strokeWidth={2.1} /> },
-  { id: 'layers', shortLabel: 'LAYERS', label: 'Layers & Transitions', icon: <Layers size={16} strokeWidth={2.1} /> },
-  { id: 'brand', shortLabel: 'BRAND', label: 'Brand & Overlays', icon: <Palette size={16} strokeWidth={2.1} /> },
+  { id: 'audio', shortLabel: 'MIC', label: 'Audio Mixer', icon: <Mic size={16} strokeWidth={2.1} /> },
+  { id: 'layers', shortLabel: 'DECK', label: 'Layers & Scoreboard Deck', icon: <Layers size={16} strokeWidth={2.1} /> },
+  { id: 'brand', shortLabel: 'BRAND', label: 'Brand Kit & Graphics', icon: <Palette size={16} strokeWidth={2.1} /> },
+  { id: 'scenes', shortLabel: 'SCENES', label: 'Court Scenes', icon: <LayoutGrid size={16} strokeWidth={2.1} /> },
 ];
 
-interface CourtConsoleTabBarProps {
+interface CourtPhoneDockProps {
+  orientation: 'horizontal' | 'vertical';
   activeTab: StudioPanelTab;
+  isDrawerOpen?: boolean;
   onSelectTab: (tab: StudioPanelTab) => void;
 }
 
-export const CourtConsoleTabBar: React.FC<CourtConsoleTabBarProps> = ({
+export const CourtPhoneDock: React.FC<CourtPhoneDockProps> = ({
+  orientation,
   activeTab,
+  isDrawerOpen = true,
   onSelectTab,
 }) => {
-  return (
-    <div className="shrink-0 w-full bg-[#120d0a] border-b border-[#2a1e15] grid grid-cols-5 select-none">
-      {CONSOLE_TABS.map((tab) => {
-        const isActive = activeTab === tab.id;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => onSelectTab(tab.id)}
-            className={`h-[50px] flex flex-col items-center justify-center gap-0.5 border-b-[3px] touch-manipulation transition cursor-pointer ${
-              isActive
-                ? 'border-b-[#e8430a] bg-[#e8430a]/12 text-[#ff6b1a]'
-                : 'border-b-transparent text-[#d6cbbd]/70 hover:text-white hover:bg-[#1a130e]'
-            }`}
-            title={tab.label}
-            aria-label={tab.label}
-          >
-            {tab.icon}
-            <span className="font-condensed text-[10px] font-black uppercase tracking-[0.08em] leading-none">
-              {tab.shortLabel}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-};
-
-/* ════ 4. PHONE LANDSCAPE RIGHT-EDGE BROADCAST RAIL ════ */
-interface CourtLandscapeRailProps {
-  activeTab: StudioPanelTab;
-  isDrawerOpen: boolean;
-  isStreaming: boolean;
-  recordingState: RecordingState;
-  isPopoverOpen: boolean;
-  onSelectTab: (tab: StudioPanelTab) => void;
-  onToggleStreaming: () => void;
-  onToggleRecording: () => void;
-  onTogglePopover: () => void;
-}
-
-export const CourtLandscapeRail: React.FC<CourtLandscapeRailProps> = ({
-  activeTab,
-  isDrawerOpen,
-  isStreaming,
-  recordingState,
-  isPopoverOpen,
-  onSelectTab,
-  onToggleStreaming,
-  onToggleRecording,
-  onTogglePopover,
-}) => {
-  return (
-    <aside
-      className="shrink-0 h-full bg-[#0f0b08] border-l border-[#2d2119] flex flex-col items-center justify-between py-1.5 px-1.5 select-none z-30 overflow-y-auto no-scrollbar"
-      style={{
-        width: 'calc(64px + env(safe-area-inset-right))',
-        paddingRight: 'calc(0.375rem + env(safe-area-inset-right))',
-        paddingTop: 'calc(0.375rem + env(safe-area-inset-top))',
-        paddingBottom: 'calc(0.375rem + env(safe-area-inset-bottom))',
-      }}
-    >
-      {/* Top Broadcast Keys: LIVE & REC */}
-      <div className="w-full flex flex-col gap-1">
-        <button
-          type="button"
-          onClick={onToggleStreaming}
-          className={`w-full min-h-[38px] rounded-lg border flex flex-col items-center justify-center gap-0.5 touch-manipulation transition active:scale-95 cursor-pointer ${
-            isStreaming
-              ? 'bg-rose-600 border-[#fbbf24] text-white animate-pulse'
-              : 'bg-gradient-to-b from-[#e8430a] to-[#c93404] border-[#fbbf24]/50 text-white'
-          }`}
-          title={isStreaming ? 'End Live Broadcast' : 'Go Live'}
-        >
-          <Radio size={14} strokeWidth={2.4} />
-          <span className="font-condensed text-[9px] font-black uppercase tracking-wider leading-none">
-            {isStreaming ? 'ON AIR' : 'LIVE'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleRecording}
-          className={`w-full min-h-[34px] rounded-lg border flex flex-col items-center justify-center gap-0.5 touch-manipulation transition active:scale-95 cursor-pointer ${
-            recordingState.isRecording
-              ? 'bg-rose-600 border-rose-300 text-white'
-              : 'bg-[#1a130e] border-[#3a2818] text-[#f2ede8]'
-          }`}
-          title={recordingState.isRecording ? 'Stop Recording' : 'Record MP4'}
-        >
-          <span
-            className={`w-2 h-2 rounded-full ${
-              recordingState.isRecording ? 'bg-white animate-pulse' : 'bg-rose-500'
-            }`}
-          />
-          <span className="font-mono text-[8px] font-black leading-none">
-            {recordingState.isRecording
-              ? formatRecDuration(recordingState.durationSeconds)
-              : 'REC'}
-          </span>
-        </button>
-      </div>
-
-      {/* Middle 5 Hardware Tab Keys */}
-      <div className="w-full flex flex-col gap-1 my-1 py-1 border-y border-[#2a1e15]">
-        {CONSOLE_TABS.map((tab) => {
+  if (orientation === 'vertical') {
+    return (
+      <nav
+        aria-label="Studio Controls"
+        className="shrink-0 h-full bg-[#0f0b08] border-r border-[#2d2119] flex flex-col items-center justify-center gap-1.5 select-none overflow-y-auto no-scrollbar"
+        style={{
+          width: 'calc(58px + env(safe-area-inset-left))',
+          paddingLeft: 'calc(0.35rem + env(safe-area-inset-left))',
+          paddingRight: '0.35rem',
+          paddingTop: 'calc(0.35rem + env(safe-area-inset-top))',
+          paddingBottom: 'calc(0.35rem + env(safe-area-inset-bottom))',
+        }}
+      >
+        {PHONE_DOCK_TABS.map((tab) => {
           const isActive = isDrawerOpen && activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => onSelectTab(tab.id)}
-              className={`w-full min-h-[38px] rounded-lg border flex flex-col items-center justify-center gap-0.5 touch-manipulation transition cursor-pointer ${
+              className={`w-full min-h-[46px] rounded-lg border flex flex-col items-center justify-center gap-0.5 touch-manipulation transition cursor-pointer ${
                 isActive
-                  ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#ff6b1a]'
+                  ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#ff6b1a] shadow-[0_0_12px_rgba(232,67,10,0.3)]'
                   : 'bg-[#16100c] border-[#261b14] text-[#d6cbbd]/80 hover:text-white'
               }`}
               title={tab.label}
@@ -512,25 +553,37 @@ export const CourtLandscapeRail: React.FC<CourtLandscapeRailProps> = ({
             </button>
           );
         })}
-      </div>
+      </nav>
+    );
+  }
 
-      {/* Bottom Menu Key */}
-      <button
-        type="button"
-        onClick={onTogglePopover}
-        className={`w-full min-h-[36px] rounded-lg border flex flex-col items-center justify-center gap-0.5 touch-manipulation transition cursor-pointer ${
-          isPopoverOpen
-            ? 'bg-[#e8430a]/20 border-[#fbbf24] text-[#fbbf24]'
-            : 'bg-[#16100c] border-[#261b14] text-[#d6cbbd]'
-        }`}
-        title="Studio Menu"
-        aria-label="Open Studio Menu"
-      >
-        <Settings size={15} strokeWidth={2} />
-        <span className="font-condensed text-[8px] font-black uppercase tracking-wider leading-none">
-          MENU
-        </span>
-      </button>
-    </aside>
+  return (
+    <nav
+      aria-label="Studio Controls"
+      className="shrink-0 w-full bg-[#0f0b08] border-t border-[#2d2119] grid grid-cols-5 gap-1 px-2 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] select-none"
+    >
+      {PHONE_DOCK_TABS.map((tab) => {
+        const isActive = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onSelectTab(tab.id)}
+            className={`min-h-[46px] rounded-lg border flex flex-col items-center justify-center gap-0.5 touch-manipulation transition cursor-pointer ${
+              isActive
+                ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#ff6b1a] shadow-[0_0_12px_rgba(232,67,10,0.3)]'
+                : 'bg-[#16100c] border-[#261b14] text-[#d6cbbd]/75 hover:text-white'
+            }`}
+            title={tab.label}
+            aria-label={tab.label}
+          >
+            {tab.icon}
+            <span className="font-condensed text-[9.5px] font-black uppercase tracking-[0.08em] leading-none">
+              {tab.shortLabel}
+            </span>
+          </button>
+        );
+      })}
+    </nav>
   );
 };

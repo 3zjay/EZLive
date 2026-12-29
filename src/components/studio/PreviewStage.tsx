@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, Grid, Lock, Camera, Monitor, RefreshCw, RotateCcw, Zap, Sliders, SunMedium, Flashlight, FlipHorizontal, Focus, Sparkles, X } from 'lucide-react';
 import { Scene, Source } from '@/types/broadcast';
 import { scoreboardSync, resolveScoreboardSessionUser, isSyntheticBrandEmail } from '@/services/scoreboardSync';
@@ -99,6 +99,7 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageBoxRef = useRef<HTMLDivElement>(null);
+  const [stageBoxWidth, setStageBoxWidth] = useState<number>(1280);
   const [internalShowGrid, setInternalShowGrid] = useState(false);
   const showGrid = externalShowGrid !== undefined ? externalShowGrid : internalShowGrid;
   const setShowGrid = setInternalShowGrid;
@@ -121,6 +122,47 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
   const sources = activeScene?.sources || [];
   const selectedSource = sources.find((s) => s.id === selectedSourceId);
   const hasCameraSourceInScene = sources.some((s) => s.type === 'camera' && s.visible);
+
+  useEffect(() => {
+    const el = stageBoxRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const nextWidth = el.clientWidth || el.getBoundingClientRect().width;
+      if (nextWidth > 0) {
+        setStageBoxWidth(nextWidth);
+      }
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateWidth);
+      window.addEventListener('orientationchange', updateWidth);
+      return () => {
+        window.removeEventListener('resize', updateWidth);
+        window.removeEventListener('orientationchange', updateWidth);
+      };
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = entry.contentRect.width || el.clientWidth;
+        if (w > 0) {
+          setStageBoxWidth(w);
+        }
+      }
+    });
+
+    observer.observe(el);
+    window.addEventListener('orientationchange', updateWidth);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('orientationchange', updateWidth);
+    };
+  }, []);
+
+  const overlayScale = Math.max(0.08, stageBoxWidth / 1920);
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
@@ -462,9 +504,7 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
       {/* 16:9 Stage Viewport Container — Exact 16:9 via container query on iOS Safari landscape, iPad & Desktop */}
       <div
         ref={stageBoxRef}
-        className={`relative flex items-center justify-center bg-[#0d0907] touch-none overflow-hidden border transition-shadow ${
-          compactPhonePortrait ? 'rounded-none border-x-0 border-[#2a1e15]' : 'rounded-lg'
-        } ${
+        className={`relative flex items-center justify-center bg-[#0d0907] touch-none overflow-hidden rounded-lg border transition-shadow ${
           isStreaming
             ? 'border-[#e8430a]/80 shadow-[0_0_28px_rgba(232,67,10,0.32)]'
             : 'border-[#3a2818]/90 shadow-[0_18px_48px_rgba(0,0,0,0.8)]'
@@ -594,18 +634,30 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
             return (
               <div
                 key={`${source.id}-${resolvedSrc}`}
-                className="absolute pointer-events-none inset-0 w-full h-full"
+                className="absolute inset-0 overflow-hidden pointer-events-none"
                 style={{
                   opacity: isCanvasOverlayActive ? 0 : source.opacity,
                   zIndex: source.zIndex + 10,
                 }}
               >
-                <iframe
-                  src={resolvedSrc}
-                  className="w-full h-full border-0 bg-transparent pointer-events-none"
-                  title={source.name}
-                  allow="camera; microphone; autoplay"
-                />
+                <div
+                  className="pointer-events-none"
+                  style={{
+                    width: '1920px',
+                    height: '1080px',
+                    transform: `scale(${overlayScale})`,
+                    transformOrigin: 'top left',
+                  }}
+                >
+                  <iframe
+                    src={resolvedSrc}
+                    width={1920}
+                    height={1080}
+                    className="w-[1920px] h-[1080px] border-0 bg-transparent pointer-events-none block"
+                    title={source.name}
+                    allow="camera; microphone; autoplay"
+                  />
+                </div>
               </div>
             );
           })}

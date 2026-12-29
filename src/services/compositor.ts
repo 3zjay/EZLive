@@ -65,7 +65,7 @@ export class VideoCompositor {
   };
   public activeBanner: StreamlabsBanner | null = null;
   public brandKit: BrandKit = {
-    logoUrl: '/hoop-culture-logo2.png',
+    logoUrl: '/hc-live-app-icon.png',
     logoPosition: 'top-right',
     logoWidth: 140,
     logoHeight: 90,
@@ -2402,7 +2402,7 @@ export class VideoCompositor {
       normalizedPath === '/icon.svg' ||
       normalizedPath === 'icon.svg' ||
       normalizedPath.startsWith('/ezlive')
-        ? '/hoop-culture-logo2.png'
+        ? '/hc-live-app-icon.png'
         : rawUrl;
 
     let img = this.imageCache.get(logoUrl);

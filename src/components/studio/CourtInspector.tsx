@@ -46,7 +46,7 @@ import { RecordingState } from '@/services/recorder';
 import { resolveScoreboardSessionUser } from '@/services/scoreboardSync';
 import { StudioPanelTab } from '@/components/studio/CourtGlassControls';
 
-const DEFAULT_HOOP_CULTURE_LOGO = '/hoop-culture-logo2.png';
+const DEFAULT_HOOP_CULTURE_LOGO = '/hc-live-app-icon.png';
 
 function normalizeBrandLogoUrl(url?: string): string {
   const raw = (url || '').trim();
@@ -294,6 +294,8 @@ interface CourtInspectorProps {
   sessionUser?: string;
 
   // Scenes & Layers
+  layersSubMode?: 'layers' | 'scoreboard';
+  onLayersSubModeChange?: (mode: 'layers' | 'scoreboard') => void;
   scenes: Scene[];
   activeSceneId: string;
   editingSceneId: string;
@@ -362,9 +364,13 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     showGrid,
     onToggleGrid,
     sessionUser,
+    layersSubMode,
+    onLayersSubModeChange,
     scenes,
+    activeSceneId,
     editingSceneId,
     selectedSourceId,
+    onSelectScene,
     onAddScene,
     onDuplicateScene,
     onDeleteScene,
@@ -400,7 +406,16 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     onToggleBanner,
   } = props;
 
+  const [internalLayersSubMode, setInternalLayersSubMode] = useState<'layers' | 'scoreboard'>('layers');
   const [scoreboardSubMode, setScoreboardSubMode] = useState<'control' | 'shotclock' | 'camera'>('control');
+  const effectiveLayersSubMode = layersSubMode ?? internalLayersSubMode;
+  const setEffectiveLayersSubMode = (mode: 'layers' | 'scoreboard') => {
+    if (onLayersSubModeChange) {
+      onLayersSubModeChange(mode);
+    } else {
+      setInternalLayersSubMode(mode);
+    }
+  };
   const [showAddLayerMenu, setShowAddLayerMenu] = useState(false);
   const [isProcessingLogo, setIsProcessingLogo] = useState(false);
   const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
@@ -489,10 +504,28 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     reader.readAsDataURL(file);
   };
 
-  /* ════ TAB 2: DEDICATED LIVE SCOREBOARD ════ */
-  if (activeTab === 'scoreboard') {
+  /* ════ TAB: DECK -> SCOREBOARD SUB-MODE ════ */
+  if (activeTab === 'layers' && effectiveLayersSubMode === 'scoreboard') {
     return (
       <div className="w-full h-full flex flex-col bg-[#0d0907] text-[#f2ede8] select-none overflow-hidden p-2.5 gap-2">
+        {/* Bold Top Segmented Bar: LAYERS (N) | SCOREBOARD */}
+        <div className="grid grid-cols-2 gap-1 bg-[#16100c] border border-[#2c2018] p-1 rounded-lg shrink-0">
+          <button
+            type="button"
+            onClick={() => setEffectiveLayersSubMode('layers')}
+            className="h-9 rounded-md font-condensed text-[11.5px] font-black uppercase tracking-wider text-[#d6cbbd]/75 hover:text-white touch-manipulation transition cursor-pointer"
+          >
+            Layers ({sortedSources.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setEffectiveLayersSubMode('scoreboard')}
+            className="h-9 rounded-md font-condensed text-[11.5px] font-black uppercase tracking-wider bg-[#e8430a] text-white shadow-[0_0_12px_rgba(232,67,10,0.35)] touch-manipulation transition cursor-pointer"
+          >
+            Scoreboard
+          </button>
+        </div>
+
         <div className="flex items-center gap-1.5 shrink-0">
           <div className="grid grid-cols-3 gap-1 bg-[#16100c] border border-[#2c2018] p-1 rounded-lg flex-1">
             {(
@@ -926,9 +959,27 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
         </>
       )}
 
-      {/* ════ TAB 4: LAYERS & TRANSITIONS RACK ════ */}
+      {/* ════ TAB 4: DECK (LAYERS / SCOREBOARD SEGMENTED) ════ */}
       {activeTab === 'layers' && (
         <>
+          {/* Bold Top Segmented Bar: LAYERS (N) | SCOREBOARD */}
+          <div className="grid grid-cols-2 gap-1 bg-[#16100c] border border-[#2c2018] p-1 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setEffectiveLayersSubMode('layers')}
+              className="h-9 rounded-md font-condensed text-[11.5px] font-black uppercase tracking-wider bg-[#e8430a] text-white shadow-[0_0_12px_rgba(232,67,10,0.35)] touch-manipulation transition cursor-pointer"
+            >
+              Layers ({sortedSources.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setEffectiveLayersSubMode('scoreboard')}
+              className="h-9 rounded-md font-condensed text-[11.5px] font-black uppercase tracking-wider text-[#d6cbbd]/75 hover:text-white touch-manipulation transition cursor-pointer"
+            >
+              Scoreboard
+            </button>
+          </div>
+
           <RackModule
             title={getShortSceneLabel(editingScene?.name || 'Scene', editingScene?.id || '')}
             rightSlot={
@@ -1169,20 +1220,39 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                   <Upload size={13} />
                   <span>{isProcessingLogo ? 'Uploading...' : 'Upload Logo'}</span>
                 </button>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-3 gap-1">
                   <button
                     type="button"
-                    onClick={() => onUpdateBrandKit({ ...brandKit, logoUrl: DEFAULT_HOOP_CULTURE_LOGO, logoEnabled: true })}
-                    className="h-7 rounded bg-[#221913] border border-[#3a2818] text-[10px] font-bold uppercase text-[#f2ede8] touch-manipulation cursor-pointer"
+                    onClick={() => onUpdateBrandKit({ ...brandKit, logoUrl: '/hc-live-app-icon.png', logoEnabled: true })}
+                    className={`h-7 rounded border text-[9.5px] font-bold uppercase touch-manipulation cursor-pointer truncate px-1 ${
+                      effectiveLogoUrl === '/hc-live-app-icon.png' && isLogoEnabled
+                        ? 'bg-[#e8430a]/25 border-[#e8430a] text-[#fbbf24]'
+                        : 'bg-[#221913] border-[#3a2818] text-[#f2ede8]'
+                    }`}
                   >
-                    Official
+                    HC Camera
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateBrandKit({ ...brandKit, logoUrl: '/hoop-culture-logo2.png', logoEnabled: true })}
+                    className={`h-7 rounded border text-[9.5px] font-bold uppercase touch-manipulation cursor-pointer truncate px-1 ${
+                      effectiveLogoUrl === '/hoop-culture-logo2.png' && isLogoEnabled
+                        ? 'bg-[#e8430a]/25 border-[#e8430a] text-[#fbbf24]'
+                        : 'bg-[#221913] border-[#3a2818] text-[#f2ede8]'
+                    }`}
+                  >
+                    HC Official
                   </button>
                   <button
                     type="button"
                     onClick={() => onUpdateBrandKit({ ...brandKit, logoUrl: '/hoop-culture-logo.jpg', logoEnabled: true })}
-                    className="h-7 rounded bg-[#221913] border border-[#3a2818] text-[10px] font-bold uppercase text-[#f2ede8] touch-manipulation cursor-pointer"
+                    className={`h-7 rounded border text-[9.5px] font-bold uppercase touch-manipulation cursor-pointer truncate px-1 ${
+                      effectiveLogoUrl === '/hoop-culture-logo.jpg' && isLogoEnabled
+                        ? 'bg-[#e8430a]/25 border-[#e8430a] text-[#fbbf24]'
+                        : 'bg-[#221913] border-[#3a2818] text-[#f2ede8]'
+                    }`}
                   >
-                    Emblem
+                    HC Emblem
                   </button>
                 </div>
               </div>
@@ -1380,6 +1450,90 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
             </form>
           </RackModule>
         </>
+      )}
+
+      {/* ════ TAB 6: SCENES GRID (PHONE PORTRAIT & PHONE LANDSCAPE) ════ */}
+      {activeTab === 'scenes' && (
+        <RackModule
+          title={`Court Scenes (${scenes.length})`}
+          rightSlot={
+            <span className="font-mono text-[10px] font-black text-[#fbbf24]">
+              ON AIR #{Math.max(1, scenes.findIndex((s) => s.id === activeSceneId) + 1)}
+            </span>
+          }
+        >
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() => onAddScene(`Scene ${scenes.length + 1}`)}
+              className="min-h-[38px] rounded-lg bg-[#e8430a]/18 hover:bg-[#e8430a]/30 border border-[#e8430a]/55 text-[#ff6b1a] font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
+            >
+              <Plus size={13} strokeWidth={2.5} />
+              <span>New</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDuplicateScene(editingSceneId)}
+              className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] hover:border-[#ff6b1a]/60 text-[#f2ede8] font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
+            >
+              <Copy size={12} />
+              <span>Copy</span>
+            </button>
+            <button
+              type="button"
+              disabled={scenes.length <= 1}
+              onClick={() => onDeleteScene(editingSceneId)}
+              className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] text-rose-300 disabled:opacity-40 font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
+            >
+              <Trash2 size={12} />
+              <span>Del</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            {scenes.map((sc, idx) => {
+              const isActive = sc.id === activeSceneId;
+              const label = getShortSceneLabel(sc.name, sc.id);
+              const variant = getSceneVariant(sc.name, sc.id);
+              const num = String(idx + 1).padStart(2, '0');
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => onSelectScene(sc.id)}
+                  className={`rounded-lg overflow-hidden border text-left touch-manipulation transition active:scale-[0.98] cursor-pointer flex flex-col bg-[#110c09] ${
+                    isActive
+                      ? 'border-[#e8430a] ring-1 ring-[#e8430a]/60 shadow-[0_0_16px_rgba(232,67,10,0.34)]'
+                      : 'border-[#2d2119] hover:border-[#ff6b1a]/50'
+                  }`}
+                >
+                  <div className="relative w-full aspect-video overflow-hidden">
+                    <ScenePreviewGlyph variant={variant} count={sc.sources.length} />
+                    <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 border border-white/10 font-mono text-[8.5px] font-black text-[#fbbf24]">
+                      {num}
+                    </span>
+                    {isActive && (
+                      <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-[#e8430a] border border-[#fbbf24]/60 text-[8px] font-mono font-black uppercase tracking-wider text-white flex items-center gap-1 shadow">
+                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                        On Air
+                      </span>
+                    )}
+                  </div>
+                  <div className="px-2 py-1.5 bg-[#16100c] border-t border-[#261b14] flex items-center justify-between gap-1">
+                    <span
+                      className={`font-condensed text-[11.5px] font-black uppercase tracking-wide truncate ${
+                        isActive ? 'text-white' : 'text-[#d6cbbd]/85'
+                      }`}
+                    >
+                      {label}
+                    </span>
+                    <span className="font-mono text-[9px] text-[#d6cbbd]/45 shrink-0">{sc.sources.length}L</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </RackModule>
       )}
     </div>
   );

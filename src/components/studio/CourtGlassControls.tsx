@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import {
   Video,
   Mic,
@@ -30,7 +29,7 @@ import { User } from 'firebase/auth';
 import { RecordingState } from '@/services/recorder';
 import { StreamDestinations } from '@/types/streamlabs';
 
-export type StudioPanelTab = 'camera' | 'scoreboard' | 'audio' | 'layers' | 'brand';
+export type StudioPanelTab = 'camera' | 'audio' | 'layers' | 'brand' | 'scenes';
 
 interface CourtSettingsPopoverProps {
   isOpen: boolean;
@@ -102,14 +101,18 @@ export const CourtSettingsPopover: React.FC<CourtSettingsPopoverProps> = ({
       <div
         className="fixed z-50 w-[272px] max-h-[calc(100dvh-5.25rem)] overflow-y-auto no-scrollbar rounded-xl bg-[#110c09]/98 backdrop-blur-xl border border-[#e8430a]/40 border-t-[3px] border-t-[#e8430a] shadow-[0_24px_64px_rgba(0,0,0,0.9)] pb-1.5 text-[#f2ede8] select-none"
         style={{
-          top: 'calc(3.85rem + env(safe-area-inset-top))',
+          top: 'calc(3.65rem + env(safe-area-inset-top))',
           right: 'calc(0.65rem + env(safe-area-inset-right))',
         }}
       >
         {/* Hoop Culture Studio Header */}
         <div className="px-3.5 py-2.5 flex items-center gap-2.5 bg-[#18110c] border-b border-[#2c2018]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/hoop-culture-logo2.png" alt="Hoop Culture" className="w-8 h-8 object-contain shrink-0" />
+          <img
+            src="/hc-live-app-icon.png"
+            alt="Hoop Culture Live"
+            className="w-9 h-9 rounded-lg object-contain shrink-0"
+          />
           <div className="min-w-0 flex-1">
             <div className="font-condensed text-[14px] font-black uppercase tracking-wider text-white leading-none">
               Hoop Culture <span className="text-[#ff6b1a]">Live</span>

@@ -32,10 +32,10 @@ import {
 } from '@/components/studio/CourtGlassControls';
 import { CourtInspector } from '@/components/studio/CourtInspector';
 import {
-  CourtBroadcastHeader,
-  CourtProgramBus,
-  CourtConsoleTabBar,
-  CourtLandscapeRail,
+  CourtTopActionBar,
+  CourtLeftSidebarHeader,
+  CourtBottomScenesDrawer,
+  CourtPhoneDock,
 } from '@/components/studio/CourtStudioShell';
 import { useDeviceLayout } from '@/hooks/useDeviceLayout';
 import { StreamBandwidthPreset, TransitionType } from '@/types/broadcast';
@@ -109,7 +109,7 @@ const INITIAL_CHAT_MESSAGES: ChatMessage[] = [
 ];
 
 const DEFAULT_BRAND_KIT: BrandKit = {
-  logoUrl: '/hoop-culture-logo2.png',
+  logoUrl: '/hc-live-app-icon.png',
   logoPosition: 'top-right',
   logoWidth: 140,
   logoHeight: 90,
@@ -127,7 +127,7 @@ function normalizeBrandKit(kit?: unknown): BrandKit {
     ...obj,
   };
   if (!merged.logoUrl || merged.logoUrl === '/icon.svg') {
-    merged.logoUrl = '/hoop-culture-logo2.png';
+    merged.logoUrl = '/hc-live-app-icon.png';
   }
   return merged;
 }
@@ -662,6 +662,8 @@ export default function StudioPage() {
   // Hoop Culture Broadcast Switcher Console responsive layout across Phones, Fold, iPad & Desktop
   const { isPhone, isPhonePortrait, isPhoneLandscape, isWideStudio } = useDeviceLayout();
   const [activeStudioTab, setActiveStudioTab] = useState<StudioPanelTab>('camera');
+  const [layersSubMode, setLayersSubMode] = useState<'layers' | 'scoreboard'>('layers');
+  const [isScenesDrawerOpen, setIsScenesDrawerOpen] = useState(false);
   const [isLandscapeDrawerOpen, setIsLandscapeDrawerOpen] = useState(false);
   const [isTabletSidebarOpen, setIsTabletSidebarOpen] = useState(true);
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
@@ -686,6 +688,14 @@ export default function StudioPage() {
   useEffect(() => {
     setIsLandscapeDrawerOpen(isWideStudio);
   }, [isWideStudio]);
+
+  // Transitioning from phone scenes tab to Fold/Tablet/Desktop opens the bottom scenes drawer
+  useEffect(() => {
+    if (!isPhone && activeStudioTab === 'scenes') {
+      setActiveStudioTab('camera');
+      setIsScenesDrawerOpen(true);
+    }
+  }, [isPhone, activeStudioTab]);
 
   // Auto-open right sidebar on tablet landscape & desktop monitors (>= 1024px); keep closed on phones for full camera view
   useEffect(() => {
@@ -1762,7 +1772,7 @@ export default function StudioPage() {
           zIndex: newZ,
           visible: true,
           locked: false,
-          url: '/hoop-culture-logo2.png',
+          url: '/hc-live-app-icon.png',
           fit: 'contain',
         };
         break;
@@ -2370,6 +2380,10 @@ export default function StudioPage() {
 
   const handleSelectStudioTab = (tab: StudioPanelTab) => {
     if (!isPhone) {
+      if (tab === 'scenes') {
+        setIsScenesDrawerOpen((v) => !v);
+        return;
+      }
       setActiveStudioTab(tab);
       setIsTabletSidebarOpen(true);
       return;
@@ -2378,7 +2392,7 @@ export default function StudioPage() {
       setActiveStudioTab(tab);
       return;
     }
-    // Phone Landscape: tapping the active key toggles the slide-out right rack closed
+    // Phone Landscape: tapping the active key toggles the slide-out left rack closed
     if (isLandscapeDrawerOpen && activeStudioTab === tab) {
       setIsLandscapeDrawerOpen(false);
     } else {
@@ -2388,13 +2402,18 @@ export default function StudioPage() {
   };
 
   const handleOpenScoreboardQuick = () => {
-    setActiveStudioTab('scoreboard');
+    setActiveStudioTab('layers');
+    setLayersSubMode('scoreboard');
     if (!isPhone) {
       setIsTabletSidebarOpen(true);
     } else if (isPhoneLandscape) {
       setIsLandscapeDrawerOpen(true);
     }
   };
+
+  const hasPlatformConnected = Boolean(
+    destinations.facebook.enabled || destinations.youtube.enabled || destinations.customRtmp.enabled
+  );
 
   const handleCycleResolution = () => {
     const order: Array<'720p30' | '1080p30' | '1080p60'> = ['720p30', '1080p30', '1080p60'];
@@ -2448,6 +2467,8 @@ export default function StudioPage() {
       showGrid={showStageGrid}
       onToggleGrid={() => setShowStageGrid((v) => !v)}
       sessionUser={resolvedSessionUser}
+      layersSubMode={layersSubMode}
+      onLayersSubModeChange={setLayersSubMode}
       scenes={scenes}
       activeSceneId={activeSceneId}
       editingSceneId={targetEditingSceneId}
@@ -2527,41 +2548,43 @@ export default function StudioPage() {
         style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
       />
 
-      {/* Full-Width Arena Broadcast Header (Phone Portrait, Fold, Tablet, Desktop) */}
-      {!isPhoneLandscape && (
-        <CourtBroadcastHeader
-          assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
-          isScoreboardConnected={isScoreboardConnected}
-          isStreaming={isStreaming}
-          recordingState={recordingState}
-          relayStats={relayStats}
-          resolutionPreset={proCameraSettings.resolutionPreset}
-          onCycleResolution={handleCycleResolution}
-          onToggleRecording={handleToggleRecording}
-          onToggleStreaming={handleToggleStreaming}
-          showConsoleToggle={!isPhone}
-          isConsoleOpen={isTabletSidebarOpen}
-          onToggleConsole={() => setIsTabletSidebarOpen((v) => !v)}
-          isPopoverOpen={isPopoverOpen}
-          onTogglePopover={() => setIsPopoverOpen((v) => !v)}
-        />
-      )}
-
       {/* Main Switcher Grid — stageWorkspace stays FIRST DOM child across all form factors so <canvas> never unmounts! */}
       <div className={`flex-1 min-h-0 flex overflow-hidden relative ${isPhonePortrait ? 'flex-col' : 'flex-row'}`}>
-        {/* PRIMARY WORKSPACE (16:9 Program Monitor + Always-Visible ATEM-style PGM Bus) */}
+        {/* SLOT 0: PRIMARY WORKSPACE (Top Action Bar + Persistent 16:9 Stage + Bottom Scenes Drawer / Phone Portrait Lower Panel) */}
         <div
           className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative"
           style={{
             background: 'radial-gradient(ellipse at 50% 42%, rgba(232,67,10,0.06) 0%, #080605 72%)',
           }}
         >
+          <CourtTopActionBar
+            compact={isPhoneLandscape}
+            showSidebarToggle={!isPhone}
+            isSidebarOpen={isTabletSidebarOpen}
+            onToggleSidebar={() => setIsTabletSidebarOpen((v) => !v)}
+            assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
+            isScoreboardConnected={isScoreboardConnected}
+            isStreaming={isStreaming}
+            recordingState={recordingState}
+            relayStats={relayStats}
+            resolutionPreset={proCameraSettings.resolutionPreset}
+            hasPlatformConnected={hasPlatformConnected}
+            isPopoverOpen={isPopoverOpen}
+            onOpenScoreboard={handleOpenScoreboardQuick}
+            onTriggerInstantReplay={handleTriggerInstantReplay}
+            onToggleRecording={handleToggleRecording}
+            onToggleStreaming={handleToggleStreaming}
+            onCycleResolution={handleCycleResolution}
+            onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
+            onTogglePopover={() => setIsPopoverOpen((v) => !v)}
+          />
+
           {/* PERSISTENT 16:9 MONITOR */}
           <div
             key="persistent-court-stage"
             className={
               isPhonePortrait
-                ? 'w-full shrink-0 flex flex-col bg-[#080605]'
+                ? 'w-full shrink-0 flex flex-col bg-[#080605] p-1.5'
                 : 'flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden'
             }
             style={
@@ -2569,10 +2592,10 @@ export default function StudioPage() {
                 ? undefined
                 : isPhoneLandscape
                   ? {
-                      paddingTop: 'calc(0.35rem + env(safe-area-inset-top))',
+                      paddingTop: '0.35rem',
                       paddingBottom: 'calc(0.35rem + env(safe-area-inset-bottom))',
-                      paddingLeft: 'calc(0.45rem + env(safe-area-inset-left))',
-                      paddingRight: '0.45rem',
+                      paddingLeft: '0.4rem',
+                      paddingRight: 'calc(0.45rem + env(safe-area-inset-right))',
                     }
                   : {
                       padding: '0.5rem',
@@ -2613,45 +2636,47 @@ export default function StudioPage() {
             />
           </div>
 
-          {/* ALWAYS-VISIBLE ATEM-STYLE PGM BUS (Fold, Tablet, Desktop & Phone Portrait) */}
-          {!isPhoneLandscape && (
-            <CourtProgramBus
+          {/* FOLD, TABLET & DESKTOP: Collapsible Bottom Scenes Drawer */}
+          {!isPhone && (
+            <CourtBottomScenesDrawer
+              isOpen={isScenesDrawerOpen}
+              onToggleOpen={() => setIsScenesDrawerOpen((v) => !v)}
               scenes={scenes}
               activeSceneId={activeSceneId}
-              compact={isPhonePortrait}
               onSelectScene={handleSelectScene}
               onAddScene={handleAddScene}
-              onTriggerInstantReplay={handleTriggerInstantReplay}
-              onTriggerTransition={handleTriggerTransition}
+              hasLeftSidebar={isTabletSidebarOpen}
             />
           )}
 
-          {/* PHONE PORTRAIT: Docked 5-Tab Console Bar + Active Rack Panel */}
+          {/* PHONE PORTRAIT: Lower Panel + Non-Overlapping Docked 5-Key Bottom Footer */}
           {isPhonePortrait && (
-            <div className="flex-1 min-h-0 flex flex-col bg-[#0d0907] overflow-hidden pb-[env(safe-area-inset-bottom)]">
-              <CourtConsoleTabBar
-                activeTab={activeStudioTab}
-                onSelectTab={handleSelectStudioTab}
-              />
+            <div className="flex-1 min-h-0 flex flex-col bg-[#0d0907] border-t-2 border-t-[#e8430a]/55 overflow-hidden">
               <div className="flex-1 min-h-0 overflow-hidden">
                 {renderStudioInspectorBody()}
               </div>
+              <CourtPhoneDock
+                orientation="horizontal"
+                activeTab={activeStudioTab}
+                onSelectTab={handleSelectStudioTab}
+              />
             </div>
           )}
         </div>
 
-        {/* FOLD, TABLET & DESKTOP: Right-Side Broadcast Console Dock */}
+        {/* SLOT 1: LEFT COLLAPSIBLE SIDEBAR (FOLD, TABLET & DESKTOP) — visually ordered left via `order-first` */}
         {!isPhone && isTabletSidebarOpen && (
           <aside
-            className="shrink-0 h-full w-[288px] lg:w-[348px] bg-[#0d0907] border-l border-[#2a1e15] flex flex-col overflow-hidden z-20"
+            className="order-first shrink-0 h-full w-[264px] md:w-[288px] lg:w-[336px] bg-[#0d0907] border-r border-[#2a1e15] flex flex-col overflow-hidden z-20"
             style={{
-              paddingRight: 'env(safe-area-inset-right)',
+              paddingLeft: 'env(safe-area-inset-left)',
               paddingBottom: 'env(safe-area-inset-bottom)',
             }}
           >
-            <CourtConsoleTabBar
+            <CourtLeftSidebarHeader
               activeTab={activeStudioTab}
               onSelectTab={handleSelectStudioTab}
+              onCollapseSidebar={() => setIsTabletSidebarOpen(false)}
             />
             <div className="flex-1 min-h-0 overflow-hidden">
               {renderStudioInspectorBody()}
@@ -2659,35 +2684,29 @@ export default function StudioPage() {
           </aside>
         )}
 
-        {/* PHONE LANDSCAPE: Slide-Out Right Console Rack sitting flush next to the Rail */}
-        {isPhoneLandscape && isLandscapeDrawerOpen && (
-          <aside
-            className="shrink-0 h-full bg-[#0d0907] border-l border-[#e8430a]/40 flex flex-col overflow-hidden z-20"
-            style={{
-              width: 'min(320px, 50vw)',
-              paddingTop: 'env(safe-area-inset-top)',
-              paddingBottom: 'env(safe-area-inset-bottom)',
-            }}
-          >
-            <div className="flex-1 min-h-0 overflow-hidden">
-              {renderStudioInspectorBody()}
-            </div>
-          </aside>
-        )}
-
-        {/* PHONE LANDSCAPE: Flush Right-Edge Hardware Broadcast Switcher Rail */}
+        {/* SLOT 1: LEFT VERTICAL 5-KEY RAIL + SLIDE-OUT PANEL (PHONE LANDSCAPE) — visually ordered left via `order-first` */}
         {isPhoneLandscape && (
-          <CourtLandscapeRail
-            activeTab={activeStudioTab}
-            isDrawerOpen={isLandscapeDrawerOpen}
-            isStreaming={isStreaming}
-            recordingState={recordingState}
-            isPopoverOpen={isPopoverOpen}
-            onSelectTab={handleSelectStudioTab}
-            onToggleStreaming={handleToggleStreaming}
-            onToggleRecording={handleToggleRecording}
-            onTogglePopover={() => setIsPopoverOpen((v) => !v)}
-          />
+          <div className="order-first shrink-0 h-full flex flex-row z-20">
+            <CourtPhoneDock
+              orientation="vertical"
+              activeTab={activeStudioTab}
+              isDrawerOpen={isLandscapeDrawerOpen}
+              onSelectTab={handleSelectStudioTab}
+            />
+            {isLandscapeDrawerOpen && (
+              <aside
+                className="shrink-0 h-full w-[min(300px,46vw)] bg-[#0d0907] border-r border-[#e8430a]/45 flex flex-col overflow-hidden"
+                style={{
+                  paddingTop: 'env(safe-area-inset-top)',
+                  paddingBottom: 'env(safe-area-inset-bottom)',
+                }}
+              >
+                <div className="flex-1 min-h-0 overflow-hidden">
+                  {renderStudioInspectorBody()}
+                </div>
+              </aside>
+            )}
+          </div>
         )}
       </div>
 
@@ -2704,9 +2723,14 @@ export default function StudioPage() {
         recordingState={recordingState}
         onToggleFullscreen={handleToggleFullscreen}
         onOpenScenesGallery={() => {
-          setActiveStudioTab('layers');
-          if (!isPhone) setIsTabletSidebarOpen(true);
-          else if (isPhoneLandscape) setIsLandscapeDrawerOpen(true);
+          if (!isPhone) {
+            setIsScenesDrawerOpen(true);
+          } else if (isPhonePortrait) {
+            setActiveStudioTab('scenes');
+          } else {
+            setActiveStudioTab('scenes');
+            setIsLandscapeDrawerOpen(true);
+          }
         }}
         onOpenBrandPanel={() => {
           setActiveStudioTab('brand');
@@ -2799,7 +2823,7 @@ export default function StudioPage() {
         <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-3 pl-[calc(0.75rem+env(safe-area-inset-left))] pr-[calc(0.75rem+env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <div className="bg-[#140f0c] border border-[#3a2818] rounded-2xl max-w-sm w-full max-h-[92dvh] overflow-y-auto p-5 sm:p-6 text-center shadow-2xl">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/hoop-culture-logo2.png" alt="Hoop Culture" className="h-14 w-auto object-contain mx-auto mb-3 drop-shadow-lg" />
+            <img src="/hc-live-app-icon.png" alt="Hoop Culture Live" className="w-16 h-16 rounded-2xl object-contain mx-auto mb-3 drop-shadow-lg" />
             <h3 className="text-lg font-black text-[#f2ede8] uppercase tracking-wide">
               Operator Sign In
             </h3>
