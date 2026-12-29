@@ -2405,7 +2405,7 @@ export default function StudioPage() {
       settings.transitionDurationMs,
       settings.transitionType
     );
-    showStudioToast(`Loaded ${LEAGUE_PACKS[pack].name} 5-Scene Pack`, 'success');
+    showStudioToast(`Loaded ${LEAGUE_PACKS[pack].name} Broadcast Pack`, 'success');
   };
 
   const handleSelectScoreboardStyle = (style: ActiveScoreboardStyle) => {

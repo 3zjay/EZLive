@@ -2240,14 +2240,14 @@ export class VideoCompositor {
 
       const tpl = getSceneLeagueTemplate(this.currentScene);
       if (tpl && (tpl.variant === 'live_pip' || tpl.variant === 'live_pip_small')) {
-        const safeW = tpl.variant === 'live_pip' ? 1920 - 448 - 96 : 1920 - 320 - 96;
-        const fitScale = width > safeW ? safeW / width : 1;
-        const zoneCenterX = 28 + safeW / 2;
+        const pipLeft = tpl.variant === 'live_pip' ? 1920 - 36 - 448 : 1920 - 36 - 320;
+        const centeredMaxW = Math.max(480, (pipLeft - 20 - this.width / 2) * 2);
+        const fitScale = width > centeredMaxW ? centeredMaxW / width : 1;
         const nativeBottom =
           this.height -
           (theme === 'fullscreen_bar' ? 32 : theme === 'nbc' ? 36 : theme === 'nba_classic' ? 29 : 38);
         this.ctx.save();
-        this.ctx.translate(zoneCenterX - (this.width / 2) * fitScale, nativeBottom * (1 - fitScale));
+        this.ctx.translate((this.width / 2) * (1 - fitScale), nativeBottom * (1 - fitScale));
         this.ctx.scale(fitScale, fitScale);
         this.drawScoreboardSource(mockScoreboardSource);
         this.ctx.restore();

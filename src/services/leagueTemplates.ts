@@ -352,18 +352,8 @@ export function buildLeaguePackScenes(
     },
     {
       id: `scene-league-${leagueId}-live-nocam`,
-      name: '3. Live Game (No Cam)',
+      name: '3. Live Game',
       sources: liveNoCamSources,
-    },
-    {
-      id: `scene-league-${leagueId}-live-pip`,
-      name: '4. Live Game (PiP Cam)',
-      sources: livePipSources,
-    },
-    {
-      id: `scene-league-${leagueId}-live-pip-small`,
-      name: '5. Live Game (Small PiP)',
-      sources: livePipSmallSources,
     },
   ];
 }

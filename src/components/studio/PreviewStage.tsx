@@ -606,7 +606,7 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
           const isPipActive =
             Boolean(leagueTpl?.visible) &&
             (leagueTpl?.variant === 'live_pip' || leagueTpl?.variant === 'live_pip_small');
-          const pipScale = leagueTpl?.variant === 'live_pip' ? 0.72 : 0.80;
+          const pipScale = leagueTpl?.variant === 'live_pip' ? 0.58 : 0.73;
 
           return sources
             .filter(
@@ -639,8 +639,8 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
                       style={
                         shiftForPip
                           ? {
-                              transform: `scale(${pipScale}) translateX(18px)`,
-                              transformOrigin: 'left bottom',
+                              transform: `scale(${pipScale})`,
+                              transformOrigin: 'center bottom',
                             }
                           : undefined
                       }

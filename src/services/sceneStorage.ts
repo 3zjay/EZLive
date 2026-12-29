@@ -1,7 +1,7 @@
 import { Scene } from '@/types/broadcast';
 
 import { buildLeaguePackScenes } from '@/services/leagueTemplates';
-const STORAGE_KEY = 'ezlive_scenes_v6';
+const STORAGE_KEY = 'ezlive_scenes_v7';
 
 export const DEFAULT_OBS_SCENES: Scene[] = buildLeaguePackScenes('hoopculture', 'scripps');
 
@@ -15,8 +15,28 @@ export class SceneStorage {
       return DEFAULT_OBS_SCENES;
     }
     let changed = false;
-    const deduplicated = scenes.map((origScene) => {
+    const withoutDefaultPip = scenes.filter((s) => {
+      const isDefaultPipId = /-live-pip(-small)?$/i.test(s.id || '');
+      const hasPipTpl =
+        Array.isArray(s.sources) &&
+        s.sources.some(
+          (src) =>
+            src.type === 'league_template' &&
+            (src.variant === 'live_pip' || src.variant === 'live_pip_small')
+        );
+      if (isDefaultPipId && hasPipTpl) {
+        changed = true;
+        return false;
+      }
+      return true;
+    });
+
+    const deduplicated = withoutDefaultPip.map((origScene) => {
       let scene = origScene;
+      if (scene.name === '3. Live Game (No Cam)') {
+        changed = true;
+        scene = { ...scene, name: '3. Live Game' };
+      }
       if (!Array.isArray(scene.sources)) return scene;
       const staleRe = /([?&])user=isidro\.pascua(%40|@)gmail\.com&?/i;
       if (scene.sources.some((s) => s.type === 'browser_url' && s.url && staleRe.test(s.url))) {
