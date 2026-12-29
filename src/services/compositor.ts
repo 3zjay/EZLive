@@ -65,6 +65,7 @@ export class VideoCompositor {
   private audioSourceNode: MediaStreamAudioSourceNode | null = null;
   private audioDestinationNode: MediaStreamAudioDestinationNode | null = null;
   private micGainNode: GainNode | null = null;
+  private liveClonedMicTrack: MediaStreamTrack | null = null;
   private compositeStream: MediaStream | null = null;
 
   // Camera Digital/Optical Fallback Zoom & Image Filters (Fold 8 Ultra / Pro Camera Controls)
@@ -344,9 +345,18 @@ export class VideoCompositor {
   }
 
   public resumeAudio() {
-    if (this.audioContext && this.audioContext.state === 'suspended') {
-      this.audioContext.resume().catch(() => {});
-    }
+    if (typeof window === 'undefined') return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!this.audioContext || this.audioContext.state === 'closed') {
+        this.audioContext = new AudioCtx();
+      }
+      if (this.audioContext.state === 'suspended') {
+        this.audioContext.resume().catch(() => {});
+      }
+    } catch {}
   }
 
   private reconnectHostMicNode() {
@@ -520,6 +530,9 @@ export class VideoCompositor {
   public setMicGain(volumePercent: number, muted: boolean) {
     this.micVolumePercent = Number.isFinite(volumePercent) ? volumePercent : 100;
     this.isMicMuted = muted;
+    if (this.liveClonedMicTrack && this.liveClonedMicTrack.readyState === 'live') {
+      this.liveClonedMicTrack.enabled = !muted && this.micVolumePercent > 0;
+    }
     if (this.micGainNode && this.audioContext) {
       const target = muted ? 0 : Math.max(0, Math.min(2, this.micVolumePercent / 100));
       try {
@@ -606,6 +619,50 @@ export class VideoCompositor {
     }
   }
 
+  private ensureLiveAudioDestination(): MediaStreamTrack | null {
+    try {
+      this.resumeAudio();
+      const ctx = this.audioContext;
+      if (!ctx) return null;
+
+      const existingTrack = this.audioDestinationNode?.stream.getAudioTracks()[0];
+      if (!this.audioDestinationNode || !existingTrack || existingTrack.readyState !== 'live') {
+        if (this.micGainNode) {
+          try {
+            this.micGainNode.disconnect();
+          } catch {}
+          this.micGainNode = null;
+        }
+        if (this.guestGainNode) {
+          try {
+            this.guestGainNode.disconnect();
+          } catch {}
+          this.guestGainNode = null;
+        }
+        this.audioDestinationNode = ctx.createMediaStreamDestination();
+        // Silent keepalive oscillator ensures continuous 48kHz audio clock for RTMP/MP4 even when mics are muted
+        const osc = ctx.createOscillator();
+        const silentGain = ctx.createGain();
+        silentGain.gain.value = 0;
+        osc.connect(silentGain);
+        silentGain.connect(this.audioDestinationNode);
+        osc.start();
+      }
+
+      this.reconnectHostMicNode();
+      this.reconnectGuestAudioNode();
+      this.updateGuestAudioGain();
+
+      return (
+        this.audioDestinationNode.stream.getAudioTracks().find((t) => t.readyState === 'live') ||
+        null
+      );
+    } catch (err) {
+      console.warn('AudioContext mixer fallback:', err);
+      return null;
+    }
+  }
+
   public getCompositeStream(micStream?: MediaStream | null): MediaStream {
     if (micStream !== undefined) {
       this.hostMicStream = micStream;
@@ -616,10 +673,7 @@ export class VideoCompositor {
       const vTrack = this.compositeStream.getVideoTracks()[0];
       const aTrack = this.compositeStream.getAudioTracks()[0];
       if (vTrack && vTrack.readyState === 'live' && aTrack && aTrack.readyState === 'live') {
-        this.resumeAudio();
-        this.reconnectHostMicNode();
-        this.reconnectGuestAudioNode();
-        this.updateGuestAudioGain();
+        this.ensureLiveAudioDestination();
         return this.compositeStream;
       }
     }
@@ -639,45 +693,99 @@ export class VideoCompositor {
     const videoTrack = canvasStream.getVideoTracks()[0];
     const tracks: MediaStreamTrack[] = videoTrack ? [videoTrack] : [];
 
-    // Web Audio mixer blends Host mic + Remote WebRTC Guest mic seamlessly into one continuous stream track
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!this.audioContext || this.audioContext.state === 'closed') {
-        this.audioContext = new AudioCtx();
-      }
-      const ctx = this.audioContext;
-      ctx.resume().catch(() => {});
-
-      if (!this.audioDestinationNode) {
-        this.audioDestinationNode = ctx.createMediaStreamDestination();
-        // Silent keepalive oscillator ensures continuous 48kHz audio clock for RTMP/MP4 even when mics are muted
-        const osc = ctx.createOscillator();
-        const silentGain = ctx.createGain();
-        silentGain.gain.value = 0;
-        osc.connect(silentGain);
-        silentGain.connect(this.audioDestinationNode);
-        osc.start();
-      }
-
-      this.reconnectHostMicNode();
-      this.reconnectGuestAudioNode();
-      this.updateGuestAudioGain();
-
-      const mixedTrack = this.audioDestinationNode.stream.getAudioTracks()[0];
-      if (mixedTrack) {
-        tracks.push(mixedTrack);
-      }
-    } catch (err) {
-      console.warn('AudioContext mixer fallback:', err);
-      if (micStream && micStream.getAudioTracks().length > 0) {
-        tracks.push(micStream.getAudioTracks()[0]);
-      }
+    // Clone the master destination track so resetCompositeStream() can never permanently end audioDestinationNode
+    const mixedTrack = this.ensureLiveAudioDestination();
+    if (mixedTrack) {
+      tracks.push(mixedTrack.clone());
+    } else if (micStream) {
+      const liveMic = micStream.getAudioTracks().find((t) => t.readyState === 'live');
+      if (liveMic) tracks.push(liveMic.clone());
     }
 
     this.compositeStream = new MediaStream(tracks);
     return this.compositeStream;
+  }
+
+  /**
+   * Builds a dedicated live streaming MediaStream isolated from preview/replay resets.
+   * Prefers a cloned hardware mic track when no WebRTC guest audio is live so Safari Web Audio
+   * suspension can never strip the audio track out of Facebook Live / YouTube broadcasts.
+   */
+  public createLiveStream(micStream?: MediaStream | null): {
+    stream: MediaStream;
+    hasAudio: boolean;
+    cleanup: () => void;
+  } {
+    if (micStream !== undefined) {
+      this.hostMicStream = micStream;
+    }
+
+    const canvasWithCapture = this.canvas as HTMLCanvasElement & {
+      captureStream?(fps?: number): MediaStream;
+      mozCaptureStream?(fps?: number): MediaStream;
+    };
+
+    const streamFps = this.targetFps || 60;
+    const canvasStream = canvasWithCapture.captureStream
+      ? canvasWithCapture.captureStream(streamFps)
+      : canvasWithCapture.mozCaptureStream
+        ? canvasWithCapture.mozCaptureStream(streamFps)
+        : new MediaStream();
+
+    const videoTrack = canvasStream.getVideoTracks()[0];
+    const tracks: MediaStreamTrack[] = videoTrack ? [videoTrack] : [];
+
+    const activeMicStream = this.hostMicStream || micStream;
+    const liveMicTrack =
+      activeMicStream?.getAudioTracks().find((t) => t.readyState === 'live') || null;
+    const hasLiveGuestAudio = Boolean(
+      this.guestMediaStream?.getAudioTracks().some((t) => t.readyState === 'live')
+    );
+
+    let liveAudioTrack: MediaStreamTrack | null = null;
+    let ownsClonedMic = false;
+
+    if (!hasLiveGuestAudio && liveMicTrack) {
+      const clonedMic = liveMicTrack.clone();
+      clonedMic.enabled = !this.isMicMuted && (this.micVolumePercent ?? 100) > 0;
+      this.liveClonedMicTrack = clonedMic;
+      liveAudioTrack = clonedMic;
+      ownsClonedMic = true;
+    } else {
+      const mixedTrack = this.ensureLiveAudioDestination();
+      if (mixedTrack) {
+        liveAudioTrack = mixedTrack.clone();
+      } else if (liveMicTrack) {
+        const clonedMic = liveMicTrack.clone();
+        clonedMic.enabled = !this.isMicMuted && (this.micVolumePercent ?? 100) > 0;
+        this.liveClonedMicTrack = clonedMic;
+        liveAudioTrack = clonedMic;
+        ownsClonedMic = true;
+      }
+    }
+
+    if (liveAudioTrack) {
+      tracks.push(liveAudioTrack);
+    }
+
+    const hasAudio = tracks.some((t) => t.kind === 'audio' && t.readyState === 'live');
+    return {
+      stream: new MediaStream(tracks),
+      hasAudio,
+      cleanup: () => {
+        try {
+          videoTrack?.stop();
+        } catch {}
+        if (liveAudioTrack) {
+          try {
+            liveAudioTrack.stop();
+          } catch {}
+          if (ownsClonedMic && this.liveClonedMicTrack === liveAudioTrack) {
+            this.liveClonedMicTrack = null;
+          }
+        }
+      },
+    };
   }
 
   /**

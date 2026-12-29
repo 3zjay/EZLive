@@ -192,6 +192,7 @@ export default function StudioPage() {
   const recorderRef = useRef<BroadcastRecorder | null>(null);
   const streamingSocketRef = useRef<WebSocket | null>(null);
   const streamingRecorderRef = useRef<MediaRecorder | null>(null);
+  const liveStreamCleanupRef = useRef<(() => void) | null>(null);
   const isStreamingRef = useRef(false);
 
   // Go Live Setup Modal & Active Destination Telemetry
@@ -266,8 +267,8 @@ export default function StudioPage() {
       if (typeof MediaRecorder !== 'undefined') {
         const h264Priorities = [
           'video/mp4',
+          'video/mp4;codecs=avc1.64002A,mp4a.40.2',
           'video/mp4;codecs=avc1',
-          'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
           'video/webm;codecs=h264,opus',
           'video/webm;codecs=h264',
           'video/webm;codecs=avc1',
@@ -296,18 +297,28 @@ export default function StudioPage() {
         }
       }
 
+      if (liveStreamCleanupRef.current) {
+        try {
+          liveStreamCleanupRef.current();
+        } catch {}
+        liveStreamCleanupRef.current = null;
+      }
+
       if (compositorRef.current) {
         compositorRef.current.setTargetFps(streamFps);
         compositorRef.current.setStreamResolution(streamWidth, streamHeight);
       }
 
-      const compositeStream = compositorRef.current?.getCompositeStream(mediaStreamRef.current);
+      const liveBundle = compositorRef.current?.createLiveStream(mediaStreamRef.current);
 
-      if (!compositeStream) {
+      if (!liveBundle?.stream) {
         console.warn('Composite stream not ready for relay streaming');
         return;
       }
 
+      const compositeStream = liveBundle.stream;
+      liveStreamCleanupRef.current = liveBundle.cleanup;
+      isStreamingRef.current = true;
       setRelayStats({ connected: false, mbSent: '0.00', status: 'connecting' });
 
       // 1. NATIVE ANDROID DIRECT RTMP/RTMPS ENGINE (Zero Cloud Relay Required!)
@@ -409,6 +420,7 @@ export default function StudioPage() {
       query.set('fps', String(streamFps));
       query.set('preset', 'ultrafast');
       query.set('isH264', isH264 ? '1' : '0');
+      query.set('hasAudio', liveBundle.hasAudio ? '1' : '0');
 
       const wsUrl = `${wsProtocol}//${cleanRelay}/live?${query.toString()}`;
 
@@ -465,7 +477,9 @@ export default function StudioPage() {
               const explanation =
                 msg.code === 251
                   ? 'Facebook ended the live session or the Stream Key expired/was already consumed.\n\nTip: Copy a fresh Stream Key from Facebook Live Producer, or turn ON "Persistent Stream Key" in Facebook Live Producer settings.'
-                  : `FFmpeg terminated (exit code ${msg.code}):\n${msg.message}\n\nPlease check Facebook Live Producer or Stream Key.`;
+                  : msg.code === 187
+                    ? 'The live ingest server (Facebook/YouTube) closed the connection.\n\nCommon causes:\n• Missing/blocked mic audio track (fixed automatically on reconnect)\n• Unstable gym Wi-Fi/LTE upload\n• Expired or invalid Stream Key — try starting a fresh broadcast.'
+                    : `FFmpeg terminated (exit code ${msg.code}):\n${msg.message}\n\nPlease check Facebook Live Producer or Stream Key.`;
               alert(`Stream interrupted (FFmpeg code ${msg.code}):\n\n${explanation}`);
               stopRelayPipeline();
               setIsStreaming(false);
@@ -515,6 +529,12 @@ export default function StudioPage() {
         streamingSocketRef.current.close();
       } catch (e) {}
       streamingSocketRef.current = null;
+    }
+    if (liveStreamCleanupRef.current) {
+      try {
+        liveStreamCleanupRef.current();
+      } catch (e) {}
+      liveStreamCleanupRef.current = null;
     }
     setRelayStats({ connected: false, mbSent: '0.00', status: 'idle' });
   };
@@ -580,14 +600,22 @@ export default function StudioPage() {
   const [scoreboard, setScoreboard] = useState<ScoreboardState>(INITIAL_SCOREBOARD);
 
   const handleSaveSettings = (newSettings: StreamSettings) => {
+    const profileChanged =
+      (newSettings.performanceProfile || 'auto') !== (settings.performanceProfile || 'auto');
+    const replayChanged =
+      Boolean(newSettings.enableReplayBuffer) !== Boolean(settings.enableReplayBuffer);
     setSettings(newSettings);
     if (compositorRef.current) {
-      compositorRef.current.setPerformanceProfile(newSettings.performanceProfile || 'auto');
-      if (newSettings.enableReplayBuffer && mediaStreamRef.current) {
-        const compStream = compositorRef.current.getCompositeStream(mediaStreamRef.current);
-        recorderRef.current?.startReplayBuffer(compStream);
-      } else {
-        recorderRef.current?.stopReplayBuffer();
+      if (profileChanged) {
+        compositorRef.current.setPerformanceProfile(newSettings.performanceProfile || 'auto');
+      }
+      if (replayChanged && !isStreamingRef.current) {
+        if (newSettings.enableReplayBuffer && mediaStreamRef.current) {
+          const compStream = compositorRef.current.getCompositeStream(mediaStreamRef.current);
+          recorderRef.current?.startReplayBuffer(compStream);
+        } else if (!newSettings.enableReplayBuffer) {
+          recorderRef.current?.stopReplayBuffer();
+        }
       }
     }
     if (typeof window !== 'undefined') {
@@ -2372,6 +2400,8 @@ export default function StudioPage() {
     width?: number;
     height?: number;
   }) => {
+    // Unlock Web Audio synchronously inside the user tap gesture (before any await fetch) for iOS/iPadOS Safari
+    compositorRef.current?.resumeAudio();
     setIsGoLiveModalOpen(false);
 
     let resolvedFbKey = config.facebookKey;

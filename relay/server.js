@@ -134,10 +134,11 @@ wss.on('connection', (ws, req) => {
   }
 
   const isH264 = url.searchParams.get('isH264') === '1';
+  const hasAudio = url.searchParams.get('hasAudio') !== '0';
 
   const destinationSummary = destinations.map((d) => `${d.name} (${d.maskedKey})`).join(' + ');
   addLog(`📡 Configured ${destinations.length} destination(s): ${destinationSummary}`);
-  addLog(`⚙️ Stream Profile: ${targetBitrate} kbps @ ${streamFps}fps (2s GOP) | Mode: ${isH264 ? '⚡ Zero-CPU Hardware Passthrough (-c:v copy)' : 'Software Transcode (libx264)'}`);
+  addLog(`⚙️ Stream Profile: ${targetBitrate} kbps @ ${streamFps}fps (2s GOP) | Mode: ${isH264 ? '⚡ Zero-CPU Hardware Passthrough (-c:v copy)' : 'Software Transcode (libx264)'} | Audio: ${hasAudio ? 'Client AAC/Opus' : 'Silent Fallback (anullsrc)'}`);
 
   // When client sends hardware H.264 (from iPad/Fold/Chrome hardware encoder):
   // Passthrough copy uses ~0% CPU on Render and guarantees full real-time speed (speed=1.0x-1.02x) with zero lag!
@@ -156,12 +157,21 @@ wss.on('connection', (ws, req) => {
         '-r', String(streamFps),
       ];
 
-  // Construct FFmpeg arguments with monotonic timestamp regeneration & drift-free audio
+  // Construct FFmpeg arguments with monotonic timestamp regeneration, guaranteed audio track & drift-free muxing
+  const silentAudioInputArgs = hasAudio
+    ? []
+    : ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100'];
+
+  const audioMapArgs = hasAudio
+    ? ['-map', '0:v:0', '-map', '0:a:0?']
+    : ['-map', '0:v:0', '-map', '1:a:0', '-shortest'];
+
   const baseFfmpegArgs = [
     '-fflags', '+genpts+discardcorrupt',
     '-analyzeduration', '2000000',
     '-probesize', '2000000',
     '-i', 'pipe:0',
+    ...silentAudioInputArgs,
     ...videoConfigArgs,
     // Audio: Normalized AAC stereo with automatic drift compensation & large mux queue
     '-c:a', 'aac',
@@ -177,6 +187,7 @@ wss.on('connection', (ws, req) => {
     // Single Destination: Direct FLV output
     ffmpegArgs = [
       ...baseFfmpegArgs,
+      ...audioMapArgs,
       '-avoid_negative_ts', 'make_zero',
       '-flags', '+global_header',
       '-f', 'flv',
@@ -192,11 +203,10 @@ wss.on('connection', (ws, req) => {
 
     ffmpegArgs = [
       ...baseFfmpegArgs,
+      ...audioMapArgs,
       '-avoid_negative_ts', 'make_zero',
       '-flags', '+global_header',
       '-f', 'tee',
-      '-map', '0:v',
-      '-map', '0:a',
       teeOutputs,
     ];
   }
