@@ -21,6 +21,7 @@ export interface LastRecordingInfo {
 }
 
 export const DEFAULT_RECORDING_SETTINGS: RecordingSettings = {
+  resolution: 'match',
   quality: 'high_6m',
   format: 'auto',
   filenamePrefix: 'hoopculture',
@@ -35,6 +36,8 @@ const QUALITY_BITRATE_MAP: Record<RecordingQualityPreset, number> = {
   high_6m: 6_000_000,
   pro_10m: 10_000_000,
   ultra_15m: 15_000_000,
+  uhd4k_25m: 25_000_000,
+  uhd4k_35m: 35_000_000,
 };
 
 interface DirectoryWritableHandle {
@@ -273,8 +276,12 @@ export class BroadcastRecorder {
     this.totalBytes = 0;
     this.selectedMimeType = this.getSupportedMimeType(cfg.format);
 
+    const baseBitrate = QUALITY_BITRATE_MAP[cfg.quality] || 6_000_000;
+    const effectiveBitrate =
+      cfg.resolution === '4k' && baseBitrate < 20_000_000 ? 25_000_000 : baseBitrate;
+
     const options: MediaRecorderOptions = {
-      videoBitsPerSecond: QUALITY_BITRATE_MAP[cfg.quality] || 6_000_000,
+      videoBitsPerSecond: effectiveBitrate,
       audioBitsPerSecond: (cfg.audioBitrateKbps || 192) * 1000,
     };
 

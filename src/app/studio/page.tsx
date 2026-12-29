@@ -1226,7 +1226,7 @@ export default function StudioPage() {
       facing: 'environment' | 'user' = 'environment',
       videoDevId?: string,
       audioDevId?: string,
-      resOverride?: '720p30' | '1080p30' | '1080p60'
+      resOverride?: '720p30' | '1080p30' | '1080p60' | '4k30'
     ) => {
       if (cameraLockRef.current) {
         console.warn('Camera lock active, awaiting current cycle...');
@@ -1263,8 +1263,11 @@ export default function StudioPage() {
         }
 
         const activePreset = resOverride || settings.targetResolution || '1080p30';
+        const is4k = activePreset.startsWith('4k');
         const is1080p = activePreset.startsWith('1080');
         const is60fps = activePreset.endsWith('60');
+        const targetW = is4k ? 3840 : is1080p ? 1920 : 1280;
+        const targetH = is4k ? 2160 : is1080p ? 1080 : 720;
 
         const isMobileOrTablet =
           typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile|EZLiveAndroidApp/i.test(navigator.userAgent);
@@ -1280,8 +1283,8 @@ export default function StudioPage() {
                 : isMobileOrTablet
                   ? { facingMode: { ideal: facing } }
                   : {}),
-              width: { ideal: is1080p ? 1920 : 1280 },
-              height: { ideal: is1080p ? 1080 : 720 },
+              width: { ideal: targetW },
+              height: { ideal: targetH },
               frameRate: { ideal: is60fps ? 60 : 30 },
             },
             audio: audioDevId
@@ -1413,6 +1416,7 @@ export default function StudioPage() {
 
         if (compositorRef.current && videoRef.current) {
           compositorRef.current.setVideoSource(videoRef.current);
+          compositorRef.current.syncCameraFps(is60fps ? 60 : 30);
           compositorRef.current.setMicSource(stream);
           compositorRef.current.setMicGain(micVolumeRef.current, micMutedRef.current);
           if (settings.enableReplayBuffer) {
@@ -1421,6 +1425,19 @@ export default function StudioPage() {
           } else {
             recorderRef.current?.stopReplayBuffer();
           }
+        }
+
+        if (is4k && vTrack && typeof vTrack.getSettings === 'function') {
+          try {
+            const vs = vTrack.getSettings();
+            if (vs.width && vs.height) {
+              if (vs.width >= 3000) {
+                showStudioToast(`4K UHD Camera locked (${vs.width}×${vs.height})`, 'success');
+              } else {
+                showStudioToast(`Lens max ${vs.width}×${vs.height} — will upscale to 4K on record`, 'info');
+              }
+            }
+          } catch {}
         }
 
         // Update isolated VU meter stream ref & push live camera/mic swap to any connected WebRTC guest
@@ -1673,16 +1690,24 @@ export default function StudioPage() {
   }, [startCamera]);
 
   const handleSelectCameraResolutionStage = useCallback(
-    (preset: '720p30' | '1080p30' | '1080p60') => {
+    (preset: '720p30' | '1080p30' | '1080p60' | '4k30') => {
       setProCameraSettings((prev) => ({ ...prev, resolutionPreset: preset }));
       const nextSettings = { ...settings, targetResolution: preset };
       handleSaveSettings(nextSettings);
       if (compositorRef.current) {
-        compositorRef.current.setTargetFps(preset.endsWith('60') ? 60 : 30);
-        compositorRef.current.setStreamResolution(
-          preset.startsWith('1080') ? 1920 : 1280,
-          preset.startsWith('1080') ? 1080 : 720
-        );
+        compositorRef.current.syncCameraFps(preset.endsWith('60') ? 60 : 30);
+        // Keep Android Fold preview lightweight (720p30) and upgrade resolution cleanly on record/stream
+        const isAndroid =
+          typeof navigator !== 'undefined' &&
+          /Android|EZLiveAndroidApp/i.test(navigator.userAgent || '');
+        if (!isAndroid) {
+          const is4k = preset === '4k30';
+          const is1080 = preset.startsWith('1080');
+          compositorRef.current.setStreamResolution(
+            is4k ? 1920 : is1080 ? 1920 : 1280,
+            is4k ? 1080 : is1080 ? 1080 : 720
+          );
+        }
       }
       cameraLockRef.current = false;
       startCamera(
@@ -2198,15 +2223,39 @@ export default function StudioPage() {
     } else {
       compositorRef.current.resumeAudio();
       setLastRecording(null);
+      const recResPref = settings.recordingSettings?.resolution || 'match';
+      const targetRecRes =
+        recResPref === '4k' || (recResPref === 'match' && proCameraSettings.resolutionPreset === '4k30')
+          ? { width: 3840, height: 2160 }
+          : recResPref === '1080p' || (recResPref === 'match' && proCameraSettings.resolutionPreset.startsWith('1080'))
+            ? { width: 1920, height: 1080 }
+            : { width: 1280, height: 720 };
+      const effectiveRecSettings =
+        targetRecRes.width >= 3000 &&
+        settings.recordingSettings?.quality !== 'uhd4k_25m' &&
+        settings.recordingSettings?.quality !== 'uhd4k_35m'
+          ? {
+              ...(settings.recordingSettings || DEFAULT_RECORDING_SETTINGS),
+              resolution: '4k' as const,
+              quality: 'uhd4k_25m' as const,
+            }
+          : settings.recordingSettings;
       const { stream: recStream, cleanup } = compositorRef.current.createRecordingStream(
         mediaStreamRef.current,
-        settings.recordingSettings?.audioDelayMs || 0
+        effectiveRecSettings?.audioDelayMs || 0,
+        targetRecRes
       );
-      const success = recorderRef.current.start(recStream, settings.recordingSettings, cleanup);
+      const success = recorderRef.current.start(recStream, effectiveRecSettings, cleanup);
       if (!success) {
         showStudioToast('Recording unavailable on this browser — check camera permissions.', 'warn');
       } else {
-        showStudioToast('Recording started — tap REC again to stop & save', 'success');
+        const resTag =
+          targetRecRes.width >= 3000
+            ? '4K UHD (3840×2160)'
+            : targetRecRes.width >= 1920
+              ? '1080p Full HD'
+              : '720p HD';
+        showStudioToast(`Recording ${resTag} — tap REC again to stop & save`, 'success');
       }
     }
   };
@@ -2713,11 +2762,18 @@ export default function StudioPage() {
   );
 
   const handleCycleResolution = () => {
-    const order: Array<'720p30' | '1080p30' | '1080p60'> = ['720p30', '1080p30', '1080p60'];
+    const order: Array<'720p30' | '1080p30' | '1080p60' | '4k30'> = ['720p30', '1080p30', '1080p60', '4k30'];
     const idx = order.indexOf(proCameraSettings.resolutionPreset);
     const next = order[(idx + 1) % order.length];
     handleSelectCameraResolutionStage(next);
-    const label = next === '720p30' ? '720p • 30 FPS' : next === '1080p60' ? '1080p • 60 FPS' : '1080p • 30 FPS';
+    const label =
+      next === '4k30'
+        ? '4K UHD • 30 FPS'
+        : next === '720p30'
+          ? '720p • 30 FPS'
+          : next === '1080p60'
+            ? '1080p • 60 FPS'
+            : '1080p • 30 FPS';
     showStudioToast(`Camera set to ${label}`, 'info');
   };
 
@@ -2769,7 +2825,14 @@ export default function StudioPage() {
       onUpdateProCamera={handleUpdateProCamera}
       onSelectCameraResolution={(preset) => {
         handleSelectCameraResolutionStage(preset);
-        const label = preset === '720p30' ? '720p • 30 FPS' : preset === '1080p60' ? '1080p • 60 FPS' : '1080p • 30 FPS';
+        const label =
+          preset === '4k30'
+            ? '4K UHD • 30 FPS'
+            : preset === '720p30'
+              ? '720p • 30 FPS'
+              : preset === '1080p60'
+                ? '1080p • 60 FPS'
+                : '1080p • 30 FPS';
         showStudioToast(`Camera set to ${label}`, 'info');
       }}
       showGrid={showStageGrid}

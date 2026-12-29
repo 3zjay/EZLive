@@ -31,7 +31,7 @@ export interface ProCameraSettings {
   contrast: number;
   saturation: number;
   mirror: boolean;
-  resolutionPreset: '720p30' | '1080p30' | '1080p60';
+  resolutionPreset: '720p30' | '1080p30' | '1080p60' | '4k30';
 }
 
 interface PreviewStageProps {
@@ -57,7 +57,7 @@ interface PreviewStageProps {
   cameraCapabilities?: ProCameraCapabilities;
   proCameraSettings?: ProCameraSettings;
   onUpdateProCamera?: (partial: Partial<ProCameraSettings>) => void;
-  onSelectCameraResolution?: (preset: '720p30' | '1080p30' | '1080p60') => void;
+  onSelectCameraResolution?: (preset: '720p30' | '1080p30' | '1080p60' | '4k30') => void;
   // Optional phone-only overrides (Tablet/Fold/Desktop leave these unset)
   hideStageHeader?: boolean;
   compactPhonePortrait?: boolean;
@@ -788,12 +788,13 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                   Sensor Capture Mode
                 </span>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {(
                     [
-                      { id: '720p30', label: '720p • 30fps', sub: 'Battery Saver' },
-                      { id: '1080p30', label: '1080p • 30fps', sub: 'Full HD Crisp' },
-                      { id: '1080p60', label: '1080p • 60fps', sub: 'Ultra Pro 60' },
+                      { id: '720p30', label: '720p • 30', sub: 'Battery Saver' },
+                      { id: '1080p30', label: '1080p • 30', sub: 'Full HD Crisp' },
+                      { id: '1080p60', label: '1080p • 60', sub: 'Smooth 60 FPS' },
+                      { id: '4k30', label: '4K • 30', sub: 'UHD Record' },
                     ] as const
                   ).map((preset) => (
                     <button

@@ -122,6 +122,12 @@ export class VideoCompositor {
   private lastTickerTimestamp: number = performance.now();
   private lastRenderFrameTime: number = 0;
 
+  private isAndroidDevice: boolean = false;
+  private basePreviewWidth: number = 1280;
+  private basePreviewHeight: number = 720;
+  private lastDrawnVideoTime: number = -1;
+  private lastIdleDrawMs: number = 0;
+
   constructor(
     canvas: HTMLCanvasElement,
     initialScene: Scene,
@@ -129,7 +135,16 @@ export class VideoCompositor {
     profile: PerformanceProfile = 'auto'
   ) {
     this.canvas = canvas;
-    const context = canvas.getContext('2d', { alpha: false });
+    this.isAndroidDevice =
+      typeof navigator !== 'undefined' &&
+      /Android|EZLiveAndroidApp/i.test(navigator.userAgent || '');
+    // desynchronized: true bypasses Android SurfaceFlinger triple-buffer latency for snappy camera preview
+    const context =
+      (canvas.getContext('2d', {
+        alpha: false,
+        desynchronized: true,
+      } as CanvasRenderingContext2DSettings) as CanvasRenderingContext2D | null) ||
+      canvas.getContext('2d', { alpha: false });
     if (!context) {
       throw new Error('Failed to obtain 2D rendering context from canvas');
     }
@@ -262,20 +277,35 @@ export class VideoCompositor {
     const resolved = profile === 'auto' ? VideoCompositor.detectOptimalProfile() : profile;
     this.resolvedProfile = resolved;
 
-    if (resolved === 'lite') {
+    if (this.isAndroidDevice) {
+      // Android / Galaxy Z Fold fast-path: disable Skia 2D shadowBlur stalls & use crisp 720p30 preview backing store
+      // (Recording & streaming automatically scale up to 1080p / 4K UHD when started)
+      this.basePreviewWidth = 1280;
+      this.basePreviewHeight = 720;
+      this.renderWidth = 1280;
+      this.renderHeight = 720;
+      this.targetFps = 30;
+      this.lowCpuMode = true;
+    } else if (resolved === 'lite') {
       // Lite / Eco Mode: 720p @ 30 FPS, no expensive canvas shadow blurs, single-pass render
+      this.basePreviewWidth = 1280;
+      this.basePreviewHeight = 720;
       this.renderWidth = 1280;
       this.renderHeight = 720;
       this.targetFps = 30;
       this.lowCpuMode = true;
     } else if (resolved === 'balanced') {
       // Balanced Mode (Phones, Tablets & Mid-Range Laptops): 720p @ 30 FPS with crisp shadows
+      this.basePreviewWidth = 1280;
+      this.basePreviewHeight = 720;
       this.renderWidth = 1280;
       this.renderHeight = 720;
       this.targetFps = 30;
       this.lowCpuMode = false;
     } else {
-      // Pro GPU Mode: 1080p @ 60 FPS
+      // Pro GPU Mode (iPad Apple Silicon & Desktop GPUs): 1080p @ 60 FPS
+      this.basePreviewWidth = 1920;
+      this.basePreviewHeight = 1080;
       this.renderWidth = 1920;
       this.renderHeight = 1080;
       this.targetFps = 60;
@@ -291,6 +321,13 @@ export class VideoCompositor {
       this.previewCtx.imageSmoothingQuality = this.lowCpuMode ? 'low' : 'medium';
     }
     this.resetCompositeStream();
+  }
+
+  public syncCameraFps(fps: number) {
+    const clamped = Math.max(24, Math.min(60, Math.round(fps || 30)));
+    if (this.targetFps !== clamped) {
+      this.targetFps = clamped;
+    }
   }
 
   public setVideoSource(video: HTMLVideoElement | null) {
@@ -649,8 +686,36 @@ export class VideoCompositor {
    */
   public createRecordingStream(
     micStream?: MediaStream | null,
-    audioDelayMs: number = 0
+    audioDelayMs: number = 0,
+    targetRes?: { width: number; height: number }
   ): { stream: MediaStream; cleanup: () => void } {
+    const prevW = this.renderWidth;
+    const prevH = this.renderHeight;
+    let resizedForRecord = false;
+    if (targetRes && targetRes.width >= 1280 && targetRes.height >= 720) {
+      const nextW = Math.min(3840, Math.round(targetRes.width));
+      const nextH = Math.min(2160, Math.round(targetRes.height));
+      if (this.renderWidth !== nextW || this.renderHeight !== nextH) {
+        this.renderWidth = nextW;
+        this.renderHeight = nextH;
+        if (this.canvas) {
+          this.canvas.width = nextW;
+          this.canvas.height = nextH;
+        }
+        resizedForRecord = true;
+      }
+    }
+
+    const restoreCanvasSize = () => {
+      if (!resizedForRecord) return;
+      this.renderWidth = prevW;
+      this.renderHeight = prevH;
+      if (this.canvas) {
+        this.canvas.width = prevW;
+        this.canvas.height = prevH;
+      }
+    };
+
     const canvasWithCapture = this.canvas as HTMLCanvasElement & {
       captureStream?(fps?: number): MediaStream;
       mozCaptureStream?(fps?: number): MediaStream;
@@ -692,6 +757,7 @@ export class VideoCompositor {
           try {
             clonedMic.stop();
           } catch {}
+          restoreCanvasSize();
         },
       };
     }
@@ -766,16 +832,36 @@ export class VideoCompositor {
         if (recCtx && recCtx.state !== 'closed') {
           recCtx.close().catch(() => {});
         }
+        restoreCanvasSize();
       },
     };
   }
 
   private render(timestamp: number) {
-    // Throttle frame loop to targetFps (e.g. 30 FPS on Lite/Balanced) so laptops without discrete GPUs stay cool & responsive
+    // Throttle frame loop to targetFps (e.g. 30 FPS on Lite/Balanced/Android) so mobile GPUs stay cool & responsive
     const targetIntervalMs = 1000 / (this.targetFps || 30);
     if (timestamp - this.lastRenderFrameTime < targetIntervalMs - 2) {
       return;
     }
+
+    // Android Fold optimization: skip redundant full-canvas redraw when idle if the physical camera frame hasn't advanced
+    if (
+      this.isAndroidDevice &&
+      !this.isBroadcastingOrRecording &&
+      !this.isTransitioning &&
+      !this.isReplaying &&
+      !this.tickerConfig.enabled &&
+      this.videoElement &&
+      this.videoElement.readyState >= 2
+    ) {
+      const vt = this.videoElement.currentTime;
+      if (vt === this.lastDrawnVideoTime && timestamp - this.lastIdleDrawMs < 110) {
+        return;
+      }
+      this.lastDrawnVideoTime = vt;
+      this.lastIdleDrawMs = timestamp;
+    }
+
     this.lastRenderFrameTime = timestamp;
 
     this.frameCount++;
@@ -837,9 +923,9 @@ export class VideoCompositor {
   }
 
   public setStreamResolution(width: number, height: number) {
-    // Respect Lite profile ceiling on integrated GPUs
-    const maxW = this.resolvedProfile === 'lite' ? 1280 : width;
-    const maxH = this.resolvedProfile === 'lite' ? 720 : height;
+    // Respect Lite profile ceiling on integrated GPUs; allow up to 4K UHD (3840x2160) on balanced/pro
+    const maxW = this.resolvedProfile === 'lite' ? 1280 : Math.min(3840, width);
+    const maxH = this.resolvedProfile === 'lite' ? 720 : Math.min(2160, height);
     if (this.renderWidth !== maxW || this.renderHeight !== maxH) {
       this.renderWidth = maxW;
       this.renderHeight = maxH;

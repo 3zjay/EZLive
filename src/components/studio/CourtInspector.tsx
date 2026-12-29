@@ -662,7 +662,7 @@ interface CourtInspectorProps {
   cameraCapabilities: ProCameraCapabilities;
   proCameraSettings: ProCameraSettings;
   onUpdateProCamera: (partial: Partial<ProCameraSettings>) => void;
-  onSelectCameraResolution: (preset: '720p30' | '1080p30' | '1080p60') => void;
+  onSelectCameraResolution: (preset: '720p30' | '1080p30' | '1080p60' | '4k30') => void;
   showGrid: boolean;
   onToggleGrid: () => void;
 
@@ -1046,13 +1046,14 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
               </button>
             </div>
 
-            {/* Direct 3-Key Capture Resolution Matrix */}
-            <div className="grid grid-cols-3 gap-1.5">
+            {/* Direct 4-Key Capture Resolution Matrix (including 4K UHD Recording) */}
+            <div className="grid grid-cols-4 gap-1">
               {(
                 [
                   { id: '720p30', main: '720p', sub: '30 FPS' },
                   { id: '1080p30', main: '1080p', sub: '30 FPS' },
                   { id: '1080p60', main: '1080p', sub: '60 FPS' },
+                  { id: '4k30', main: '4K', sub: 'UHD 30' },
                 ] as const
               ).map((p) => {
                 const active = proCameraSettings.resolutionPreset === p.id;

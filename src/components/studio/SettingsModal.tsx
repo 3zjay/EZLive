@@ -20,6 +20,7 @@ import {
 import {
   RecordingFormatPreference,
   RecordingQualityPreset,
+  RecordingResolutionPreset,
   StreamSettings,
 } from '@/types/broadcast';
 import {
@@ -412,18 +413,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </div>
 
-                {/* Video Quality & Bitrate */}
+                {/* Recording Resolution & Video Quality */}
                 <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                  <div className="font-bold text-white text-xs uppercase tracking-wider">
+                  <div>
+                    <div className="font-bold text-white text-xs uppercase tracking-wider mb-2">
+                      Recording Resolution
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: 'match', title: 'Match Cam', sub: 'Same as sensor' },
+                          { id: '1080p', title: '1080p FHD', sub: '1920 × 1080' },
+                          { id: '4k', title: '4K UHD', sub: '3840 × 2160' },
+                        ] as { id: RecordingResolutionPreset; title: string; sub: string }[]
+                      ).map((r) => {
+                        const active = (recCfg.resolution || 'match') === r.id;
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() =>
+                              updateRec({
+                                resolution: r.id,
+                                ...(r.id === '4k' &&
+                                recCfg.quality !== 'uhd4k_25m' &&
+                                recCfg.quality !== 'uhd4k_35m'
+                                  ? { quality: 'uhd4k_25m' }
+                                  : {}),
+                              })
+                            }
+                            className={`p-2.5 rounded-xl border text-center transition cursor-pointer ${
+                              active
+                                ? 'bg-[#e8430a]/20 border-[#e8430a] text-white'
+                                : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                            }`}
+                          >
+                            <div className="font-bold text-xs">{r.title}</div>
+                            <div className={`text-[9.5px] mt-0.5 ${active ? 'text-[#fbbf24]' : 'text-slate-500'}`}>
+                              {r.sub}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1.5">
+                      4K UHD records locally at 3840×2160 (set Camera to <b>4K</b> in CAM tab for native sensor 4K). Live streaming stays 1080p/720p for Facebook/YouTube compatibility.
+                    </p>
+                  </div>
+
+                  <div className="font-bold text-white text-xs uppercase tracking-wider pt-1">
                     Video Quality (Bitrate)
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {(
                       [
                         { id: 'standard_4m', title: '4 Mbps', sub: 'Standard • ~1.8 GB/hr' },
                         { id: 'high_6m', title: '6 Mbps', sub: 'High (Default) • ~2.7 GB/hr' },
                         { id: 'pro_10m', title: '10 Mbps', sub: 'Pro • ~4.5 GB/hr' },
-                        { id: 'ultra_15m', title: '15 Mbps', sub: 'Ultra • ~6.8 GB/hr' },
+                        { id: 'ultra_15m', title: '15 Mbps', sub: 'Ultra HD • ~6.8 GB/hr' },
+                        { id: 'uhd4k_25m', title: '25 Mbps', sub: '4K UHD • ~11 GB/hr' },
+                        { id: 'uhd4k_35m', title: '35 Mbps', sub: '4K Pro • ~15.8 GB/hr' },
                       ] as { id: RecordingQualityPreset; title: string; sub: string }[]
                     ).map((q) => {
                       const active = recCfg.quality === q.id;

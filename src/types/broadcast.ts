@@ -215,10 +215,18 @@ export interface CustomRtmpSettings {
 
 export type StreamBandwidthPreset = 'eco_720' | 'balanced_720' | 'high_1080' | 'pro_1080_60';
 export type PerformanceProfile = 'auto' | 'lite' | 'balanced' | 'pro';
-export type RecordingQualityPreset = 'standard_4m' | 'high_6m' | 'pro_10m' | 'ultra_15m';
+export type RecordingQualityPreset =
+  | 'standard_4m'
+  | 'high_6m'
+  | 'pro_10m'
+  | 'ultra_15m'
+  | 'uhd4k_25m'
+  | 'uhd4k_35m';
+export type RecordingResolutionPreset = 'match' | '1080p' | '4k';
 export type RecordingFormatPreference = 'auto' | 'mp4' | 'webm';
 
 export interface RecordingSettings {
+  resolution?: RecordingResolutionPreset;
   quality: RecordingQualityPreset;
   format: RecordingFormatPreference;
   filenamePrefix: string;
@@ -233,7 +241,7 @@ export interface StreamSettings {
   streamKey: string;
   whipUrl: string;
   relayUrl?: string;
-  targetResolution: '1080p60' | '1080p30' | '720p60' | '720p30';
+  targetResolution: '4k30' | '1080p60' | '1080p30' | '720p60' | '720p30';
   performanceProfile?: PerformanceProfile;
   enableReplayBuffer?: boolean;
   recordingSettings?: RecordingSettings;
