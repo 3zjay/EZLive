@@ -315,7 +315,7 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`relative w-full bg-black flex flex-col overflow-hidden select-none ${
+      className={`relative w-full bg-[#080605] flex flex-col overflow-hidden select-none ${
         compactPhonePortrait
           ? 'shrink-0 p-0 gap-0'
           : 'flex-1 h-full min-h-0 min-w-0 p-1 sm:p-2 gap-1.5'
@@ -462,7 +462,11 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
       {/* 16:9 Stage Viewport Container — Exact 16:9 via container query on iOS Safari landscape, iPad & Desktop */}
       <div
         ref={stageBoxRef}
-        className={`relative flex items-center justify-center bg-slate-950 touch-none overflow-hidden rounded-2xl border border-white/10 shadow-[0_20px_56px_rgba(0,0,0,0.65)] ${
+        className={`relative flex items-center justify-center bg-[#0d0907] touch-none overflow-hidden rounded-2xl border transition-shadow ${
+          isStreaming
+            ? 'border-[#e8430a]/75 shadow-[0_0_32px_rgba(232,67,10,0.28)]'
+            : 'border-[#3a2818]/80 shadow-[0_20px_56px_rgba(0,0,0,0.75)]'
+        } ${
           compactPhonePortrait
             ? 'aspect-video w-full'
             : 'w-[min(100cqw,calc(100cqh*16/9))] h-[min(100cqh,calc(100cqw*9/16))]'

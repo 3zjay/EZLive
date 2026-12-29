@@ -27,17 +27,17 @@ import { SourcePropertiesModal } from '@/components/studio/SourcePropertiesModal
 import { GuestInviteModal } from '@/components/streamlabs/GuestInviteModal';
 import { GoLiveModal } from '@/components/studio/GoLiveModal';
 import {
-  CamoActionButtons,
-  CamoDockCapsule,
-  CamoSettingsPopover,
-  CamoPanelTab,
-} from '@/components/studio/CamoGlassControls';
-import { CamoInspector } from '@/components/studio/CamoInspector';
+  CourtActionButtons,
+  CourtDockCapsule,
+  CourtSettingsPopover,
+  StudioPanelTab,
+} from '@/components/studio/CourtGlassControls';
+import { CourtInspector } from '@/components/studio/CourtInspector';
 import {
-  CamoTabletSidebarHeader,
-  CamoTabletTopToolbar,
-  CamoCollapsibleScenesDrawer,
-} from '@/components/studio/CamoFoldTabletShell';
+  CourtSidebarHeader,
+  CourtTopToolbar,
+  CourtScenesDrawer,
+} from '@/components/studio/CourtStudioShell';
 import { useDeviceLayout } from '@/hooks/useDeviceLayout';
 import { StreamBandwidthPreset, TransitionType } from '@/types/broadcast';
 import { useAuth } from '@/context/AuthContext';
@@ -660,9 +660,9 @@ export default function StudioPage() {
   const [isCourtDropdownOpen, setIsCourtDropdownOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
-  // Pixel-faithful Camo Studio Liquid Glass layout across Phones, Fold, iPad & Desktop
+  // Hoop Culture Broadcast Studio responsive layout across Phones, Fold, iPad & Desktop
   const { isPhone, isPhonePortrait, isPhoneLandscape, isFoldOrPortraitTablet, isWideStudio } = useDeviceLayout();
-  const [activeCamoTab, setActiveCamoTab] = useState<CamoPanelTab>('camera');
+  const [activeStudioTab, setActiveStudioTab] = useState<StudioPanelTab>('camera');
   const [layersSubMode, setLayersSubMode] = useState<'layers' | 'scoreboard'>('layers');
   const [isLandscapeDrawerOpen, setIsLandscapeDrawerOpen] = useState(false);
   const [isTabletSidebarOpen, setIsTabletSidebarOpen] = useState(true);
@@ -670,6 +670,20 @@ export default function StudioPage() {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [proCamOpen, setProCamOpen] = useState(false);
   const [showStageGrid, setShowStageGrid] = useState(false);
+  const [studioToast, setStudioToast] = useState<{ message: string; tone: 'info' | 'success' | 'warn' } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showStudioToast = useCallback((message: string, tone: 'info' | 'success' | 'warn' = 'info') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setStudioToast({ message, tone });
+    toastTimerRef.current = setTimeout(() => setStudioToast(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Sync default drawer state: open on iPad M5 / Desktop, closed clean viewfinder on phone landscape
   useEffect(() => {
@@ -678,11 +692,11 @@ export default function StudioPage() {
 
   // If transitioning from phone Scenes tab to Fold/Tablet 2-pane shell, show Camera tab in sidebar
   useEffect(() => {
-    if (!isPhone && activeCamoTab === 'scenes') {
-      setActiveCamoTab('camera');
+    if (!isPhone && activeStudioTab === 'scenes') {
+      setActiveStudioTab('camera');
       setIsScenesDrawerOpen(true);
     }
-  }, [isPhone, activeCamoTab]);
+  }, [isPhone, activeStudioTab]);
 
   // Auto-open right sidebar on tablet landscape & desktop monitors (>= 1024px); keep closed on phones for full camera view
   useEffect(() => {
@@ -1433,7 +1447,38 @@ export default function StudioPage() {
     setFacingMode(nextFacing);
     setSelectedVideoDeviceId('');
     startCamera(nextFacing);
-  }, [startCamera]);
+    showStudioToast(
+      nextFacing === 'environment' ? 'Switched to Rear Court Camera' : 'Switched to Front Camera',
+      'info'
+    );
+  }, [startCamera, showStudioToast]);
+
+  const handleSelectFacingMode = useCallback(
+    async (mode: 'environment' | 'user') => {
+      if (isScreenSharing) {
+        if (screenStreamRef.current) {
+          screenStreamRef.current.getTracks().forEach((t) => t.stop());
+          screenStreamRef.current = null;
+        }
+        if (compositorRef.current) {
+          compositorRef.current.setScreenShareSource(null);
+        }
+        setIsScreenSharing(false);
+        setParticipants((prev) =>
+          prev.map((p) => (p.role === 'screenshare' ? { ...p, onStage: false, videoTrack: undefined } : p))
+        );
+      }
+      setFacingMode(mode);
+      setSelectedVideoDeviceId('');
+      cameraLockRef.current = false;
+      await startCamera(mode);
+      showStudioToast(
+        mode === 'environment' ? 'Switched to Rear Court Camera' : 'Switched to Front Camera',
+        'info'
+      );
+    },
+    [isScreenSharing, startCamera, showStudioToast]
+  );
 
   const handleToggleMicMute = useCallback(() => {
     setMicMuted((prev) => {
@@ -1466,6 +1511,14 @@ export default function StudioPage() {
         prev.map((p) => (p.role === 'screenshare' ? { ...p, onStage: false, videoTrack: undefined } : p))
       );
     } else {
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getDisplayMedia !== 'function'
+      ) {
+        showStudioToast('Screen Share requires a desktop browser. Use Rear / Front Cam on mobile.', 'warn');
+        return;
+      }
       try {
         const stream = await navigator.mediaDevices.getDisplayMedia({
           video: true,
@@ -1488,30 +1541,36 @@ export default function StudioPage() {
           prev.map((p) => (p.role === 'screenshare' ? { ...p, onStage: true, videoTrack: track } : p))
         );
 
+        showStudioToast('Screen Share started', 'success');
+
         stream.getVideoTracks()[0].onended = () => {
           handleToggleScreenShare();
         };
       } catch (err) {
         console.warn('Screen share cancelled or failed:', err);
+        showStudioToast('Screen Share cancelled or unavailable on this device.', 'warn');
       }
     }
-  }, [isScreenSharing]);
+  }, [isScreenSharing, showStudioToast]);
 
   // Trigger 10-Second Slow-Motion Instant Replay
   const handleTriggerInstantReplay = useCallback(() => {
-    if (!recorderRef.current || !compositorRef.current) return;
+    if (!recorderRef.current || !compositorRef.current) {
+      showStudioToast('Replay engine is initializing — try again in a second.', 'warn');
+      return;
+    }
     const replayUrl = recorderRef.current.getInstantReplayUrl();
     if (replayUrl) {
       compositorRef.current.playInstantReplay(replayUrl);
+      showStudioToast('Playing 10s Slow-Mo Instant Replay', 'success');
     } else if (!settings.enableReplayBuffer) {
-      // Enable replay buffer on the fly if operator clicks Replay
       const nextSettings = { ...settings, enableReplayBuffer: true };
       handleSaveSettings(nextSettings);
-      alert('10-Second Instant Replay Buffer has been turned ON! Give it 5 seconds to record court action, then tap Replay again.');
+      showStudioToast('Instant Replay ON — wait ~5s then tap Replay again.', 'info');
     } else {
-      alert('Instant Replay Buffer is warming up (needs at least 3 seconds of live camera feed). Try again in a moment!');
+      showStudioToast('Replay buffer warming up — need 3s of live video.', 'warn');
     }
-  }, [settings]);
+  }, [settings, showStudioToast]);
 
   const handleOpenScoreboardControl = useCallback(() => {
     setIsSidebarOpen(true);
@@ -1608,6 +1667,7 @@ export default function StudioPage() {
     const next = [...scenes, newScene];
     updateScenes(next);
     handleSelectScene(newScene.id);
+    showStudioToast(`Added "${name}"`, 'success');
   };
 
   const handleDuplicateScene = (sceneId: string) => {
@@ -1942,18 +2002,26 @@ export default function StudioPage() {
 
   // Recording
   const handleToggleRecording = async () => {
-    if (!recorderRef.current || !compositorRef.current) return;
+    if (!recorderRef.current || !compositorRef.current) {
+      showStudioToast('Recording engine is warming up — try again.', 'warn');
+      return;
+    }
 
     if (recordingState.isRecording) {
       const blob = await recorderRef.current.stop();
       if (blob) {
         handleDownloadRecording();
+        showStudioToast('Saving local MP4 recording...', 'success');
+      } else {
+        showStudioToast('Recording stopped.', 'info');
       }
     } else {
       const compositeStream = compositorRef.current.getCompositeStream(mediaStreamRef.current);
       const success = recorderRef.current.start(compositeStream);
       if (!success) {
-        alert('Could not start recording. Check browser permissions and format support.');
+        showStudioToast('Recording unavailable on this browser — check camera permissions.', 'warn');
+      } else {
+        showStudioToast('Recording local MP4...', 'success');
       }
     }
   };
@@ -2276,41 +2344,67 @@ export default function StudioPage() {
   const resolvedSessionUser = resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email);
   const isScoreboardConnected = scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual';
 
-  const handleToggleFullscreen = () => {
-    if (typeof document !== 'undefined') {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
+  const toggleTheaterFallback = () => {
+    if (!isPhone) {
+      const nextOpen = !isTabletSidebarOpen;
+      setIsTabletSidebarOpen(nextOpen);
+      if (!nextOpen) setIsScenesDrawerOpen(false);
+      showStudioToast(
+        nextOpen ? 'Sidebar restored' : 'Theater Mode ON — tap top-left to restore sidebar',
+        'info'
+      );
+    } else if (isPhoneLandscape) {
+      const nextOpen = !isLandscapeDrawerOpen;
+      setIsLandscapeDrawerOpen(nextOpen);
+      showStudioToast(nextOpen ? 'Controls shown' : 'Theater Mode ON', 'info');
+    } else {
+      showStudioToast('Rotate device for full-screen court view.', 'info');
     }
   };
 
-  const handleSelectCamoTab = (tab: CamoPanelTab) => {
+  const handleToggleFullscreen = () => {
+    if (typeof document !== 'undefined' && document.fullscreenEnabled) {
+      if (!document.fullscreenElement) {
+        document.documentElement
+          .requestFullscreen()
+          .then(() => showStudioToast('Full Screen enabled', 'success'))
+          .catch(() => toggleTheaterFallback());
+      } else {
+        document
+          .exitFullscreen()
+          .then(() => showStudioToast('Exited Full Screen', 'info'))
+          .catch(() => toggleTheaterFallback());
+      }
+      return;
+    }
+    toggleTheaterFallback();
+  };
+
+  const handleSelectStudioTab = (tab: StudioPanelTab) => {
     if (tab === 'layers') {
       setLayersSubMode('layers');
     }
     if (!isPhone) {
-      setActiveCamoTab(tab);
+      setActiveStudioTab(tab);
       setIsTabletSidebarOpen(true);
       return;
     }
     if (isPhonePortrait) {
-      setActiveCamoTab(tab);
+      setActiveStudioTab(tab);
       return;
     }
     // Phone Landscape: tapping the active icon toggles the floating left drawer closed (clean viewfinder)
-    if (isLandscapeDrawerOpen && activeCamoTab === tab) {
+    if (isLandscapeDrawerOpen && activeStudioTab === tab) {
       setIsLandscapeDrawerOpen(false);
     } else {
-      setActiveCamoTab(tab);
+      setActiveStudioTab(tab);
       setIsLandscapeDrawerOpen(true);
     }
   };
 
   const handleOpenScoreboardQuick = () => {
     setLayersSubMode('scoreboard');
-    setActiveCamoTab('layers');
+    setActiveStudioTab('layers');
     if (!isPhone) {
       setIsTabletSidebarOpen(true);
     } else if (isPhoneLandscape) {
@@ -2323,15 +2417,28 @@ export default function StudioPage() {
     const idx = order.indexOf(proCameraSettings.resolutionPreset);
     const next = order[(idx + 1) % order.length];
     handleSelectCameraResolutionStage(next);
+    const label = next === '720p30' ? '720p • 30 FPS' : next === '1080p60' ? '1080p • 60 FPS' : '1080p • 30 FPS';
+    showStudioToast(`Camera set to ${label}`, 'info');
   };
 
-  const renderCamoInspectorBody = (bottomSafePadding: boolean) => (
-    <CamoInspector
-      activeTab={activeCamoTab}
+  const handleChangeMicVolume = (v: number) => {
+    setMicVolume(v);
+    if (v === 0 && !micMuted) {
+      handleToggleMicMute();
+    } else if (v > 0 && micMuted) {
+      handleToggleMicMute();
+    }
+  };
+
+  const renderStudioInspectorBody = (bottomSafePadding: boolean) => (
+    <CourtInspector
+      activeTab={activeStudioTab}
       bottomSafePadding={bottomSafePadding}
       layersSubMode={layersSubMode}
       onLayersSubModeChange={setLayersSubMode}
       hasCamera={hasCamera}
+      facingMode={facingMode}
+      onSelectFacingMode={handleSelectFacingMode}
       isScreenSharing={isScreenSharing}
       videoDevices={videoDevices}
       audioDevices={audioDevices}
@@ -2341,14 +2448,22 @@ export default function StudioPage() {
       onSelectAudioDevice={(id) => {
         setSelectedAudioDeviceId(id);
         startCamera(facingMode, selectedVideoDeviceId, id);
+        showStudioToast('Switched microphone input', 'info');
       }}
-      onRetryCamera={handleRetryCameraStage}
+      onRetryCamera={() => {
+        handleRetryCameraStage();
+        showStudioToast('Reconnecting camera...', 'info');
+      }}
       onFlipCamera={handleFlipCamera}
       onToggleScreenShare={handleToggleScreenShare}
       cameraCapabilities={cameraCapabilities}
       proCameraSettings={proCameraSettings}
       onUpdateProCamera={handleUpdateProCamera}
-      onSelectCameraResolution={handleSelectCameraResolutionStage}
+      onSelectCameraResolution={(preset) => {
+        handleSelectCameraResolutionStage(preset);
+        const label = preset === '720p30' ? '720p • 30 FPS' : preset === '1080p60' ? '1080p • 60 FPS' : '1080p • 30 FPS';
+        showStudioToast(`Camera set to ${label}`, 'info');
+      }}
       showGrid={showStageGrid}
       onToggleGrid={() => setShowStageGrid((v) => !v)}
       sessionUser={resolvedSessionUser}
@@ -2377,7 +2492,7 @@ export default function StudioPage() {
       audioLevel={audioLevel}
       micVolume={micVolume}
       micMuted={micMuted}
-      onChangeMicVolume={setMicVolume}
+      onChangeMicVolume={handleChangeMicVolume}
       onToggleMicMute={handleToggleMicMute}
       onTriggerInstantReplay={handleTriggerInstantReplay}
       recordingState={recordingState}
@@ -2394,7 +2509,27 @@ export default function StudioPage() {
   );
 
   return (
-    <div className="fixed inset-0 h-[100dvh] w-full flex flex-col bg-[#0b0a0e] overflow-hidden font-sans select-none text-white z-10">
+    <div className="fixed inset-0 h-[100dvh] w-full flex flex-col bg-[#080605] overflow-hidden font-sans select-none text-[#f2ede8] z-10">
+      {/* Floating In-Studio Toast Pill */}
+      {studioToast && (
+        <div
+          className="fixed left-1/2 -translate-x-1/2 z-[70] pointer-events-none px-4 max-w-[92vw]"
+          style={{ top: 'calc(4.2rem + env(safe-area-inset-top))' }}
+        >
+          <div
+            className={`px-4 py-2 rounded-full backdrop-blur-xl shadow-2xl border text-[12px] font-bold text-center whitespace-nowrap ${
+              studioToast.tone === 'success'
+                ? 'bg-[#121912]/95 border-emerald-500/60 text-emerald-200'
+                : studioToast.tone === 'warn'
+                  ? 'bg-[#20140a]/95 border-[#fbbf24]/65 text-[#fde68a]'
+                  : 'bg-[#1a120c]/95 border-[#ff6b1a]/60 text-[#f2ede8]'
+            }`}
+          >
+            {studioToast.message}
+          </div>
+        </div>
+      )}
+
       {/* Hidden Source Elements */}
       <video
         ref={videoRef}
@@ -2411,16 +2546,16 @@ export default function StudioPage() {
         style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
       />
 
-      {/* Phone Portrait Top Floating Action Row (Exact Phone Camo Studio Screenshot 1) */}
+      {/* Phone Portrait Top Action Row */}
       {isPhonePortrait && (
-        <CamoActionButtons
+        <CourtActionButtons
           layout="portrait-top"
           isStreaming={isStreaming}
           isScoreboardConnected={isScoreboardConnected}
           recordingState={recordingState}
           relayStats={relayStats}
           isPopoverOpen={isPopoverOpen}
-          isScoreboardActive={activeCamoTab === 'layers' && layersSubMode === 'scoreboard'}
+          isScoreboardActive={activeStudioTab === 'layers' && layersSubMode === 'scoreboard'}
           onToggleRecording={handleToggleRecording}
           onToggleStreaming={handleToggleStreaming}
           onOpenScoreboardTab={handleOpenScoreboardQuick}
@@ -2431,13 +2566,18 @@ export default function StudioPage() {
       {/* Main Container — Persistent stageWorkspace stays FIRST DOM child across all form factors so <canvas> never unmounts! */}
       <div className={`flex-1 min-h-0 flex overflow-hidden relative ${!isPhone ? 'flex-row' : 'flex-col'}`}>
         {/* WORKSPACE COLUMN (right side on Fold/Tablet via order-first on left sidebar; full area on Phones) */}
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
-          {/* FOLD & TABLET TOP TOOLBAR (Exact Fold Screenshots 1–4) */}
+        <div
+          className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative"
+          style={{
+            background: 'radial-gradient(ellipse at 50% 45%, rgba(232,67,10,0.06) 0%, #080605 70%)',
+          }}
+        >
+          {/* FOLD & TABLET TOP TOOLBAR */}
           {!isPhone && (
-            <CamoTabletTopToolbar
+            <CourtTopToolbar
               isSidebarOpen={isTabletSidebarOpen}
               onExpandSidebar={() => setIsTabletSidebarOpen(true)}
-              isScoreboardActive={isTabletSidebarOpen && activeCamoTab === 'layers' && layersSubMode === 'scoreboard'}
+              isScoreboardActive={isTabletSidebarOpen && activeStudioTab === 'layers' && layersSubMode === 'scoreboard'}
               onOpenScoreboard={handleOpenScoreboardQuick}
               onTriggerInstantReplay={handleTriggerInstantReplay}
               isStreaming={isStreaming}
@@ -2456,7 +2596,7 @@ export default function StudioPage() {
 
           {/* PERSISTENT 16:9 STAGE */}
           <div
-            key="persistent-camo-stage"
+            key="persistent-court-stage"
             className={
               isPhonePortrait
                 ? 'w-full shrink-0 px-3 pt-0.5 pb-3 flex flex-col'
@@ -2514,9 +2654,9 @@ export default function StudioPage() {
             />
           </div>
 
-          {/* FOLD & TABLET: Collapsible Bottom Scenes Bar + Expanding Visual Cards Grid (Exact Fold Screenshots 1–5) */}
+          {/* FOLD & TABLET: Collapsible Bottom Court Scenes Drawer */}
           {!isPhone && (
-            <CamoCollapsibleScenesDrawer
+            <CourtScenesDrawer
               scenes={scenes}
               activeSceneId={activeSceneId}
               isOpen={isScenesDrawerOpen}
@@ -2526,14 +2666,14 @@ export default function StudioPage() {
             />
           )}
 
-          {/* PHONE PORTRAIT: Rounded-top Camo Sheet with sleek grabber pill */}
+          {/* PHONE PORTRAIT: Rounded-top Hardwood Control Sheet */}
           {isPhonePortrait && (
-            <div className="flex-1 min-h-0 flex flex-col bg-[#131218] rounded-t-[28px] border-t border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] overflow-hidden">
+            <div className="flex-1 min-h-0 flex flex-col bg-[#120e0b] rounded-t-[28px] border-t border-[#3a2818] shadow-[0_-12px_40px_rgba(0,0,0,0.6)] overflow-hidden">
               <div className="shrink-0 pt-2.5 pb-1 flex justify-center">
-                <div className="w-10 h-1 rounded-full bg-white/20" />
+                <div className="w-10 h-1 rounded-full bg-[#ff6b1a]/45" />
               </div>
               <div className="flex-1 min-h-0 overflow-hidden">
-                {renderCamoInspectorBody(true)}
+                {renderStudioInspectorBody(true)}
               </div>
             </div>
           )}
@@ -2542,43 +2682,43 @@ export default function StudioPage() {
         {/* FOLD & TABLET: Fixed Left Collapsible 2-Pane Sidebar (CSS order-first keeps stageWorkspace first in DOM!) */}
         {!isPhone && isTabletSidebarOpen && (
           <aside
-            className="order-first shrink-0 h-full w-[260px] md:w-[276px] lg:w-[336px] bg-[#131218] border-r border-white/[0.08] flex flex-col overflow-hidden z-20"
+            className="order-first shrink-0 h-full w-[264px] md:w-[280px] lg:w-[336px] bg-[#120e0b] border-r border-[#2a1e15] flex flex-col overflow-hidden z-20"
             style={{
               paddingLeft: 'env(safe-area-inset-left)',
               paddingBottom: 'env(safe-area-inset-bottom)',
             }}
           >
-            <CamoTabletSidebarHeader
-              activeTab={activeCamoTab}
-              onSelectTab={(tab) => handleSelectCamoTab(tab)}
+            <CourtSidebarHeader
+              activeTab={activeStudioTab}
+              onSelectTab={(tab) => handleSelectStudioTab(tab)}
               onCollapse={() => setIsTabletSidebarOpen(false)}
             />
             <div className="flex-1 min-h-0 overflow-hidden">
-              {renderCamoInspectorBody(false)}
+              {renderStudioInspectorBody(false)}
             </div>
           </aside>
         )}
       </div>
 
-      {/* PHONE PORTRAIT: Floating Bottom Liquid Glass 4-Icon Capsule + Scenes Circle */}
+      {/* PHONE PORTRAIT: Floating Bottom Hardwood Glass Dock */}
       {isPhonePortrait && (
-        <CamoDockCapsule
+        <CourtDockCapsule
           orientation="horizontal"
-          activeTab={activeCamoTab}
-          onSelectTab={handleSelectCamoTab}
+          activeTab={activeStudioTab}
+          onSelectTab={handleSelectStudioTab}
         />
       )}
 
-      {/* PHONE LANDSCAPE: Floating Left Vertical Liquid Glass Capsule */}
+      {/* PHONE LANDSCAPE: Floating Left Vertical Hardwood Glass Dock */}
       {isPhoneLandscape && (
-        <CamoDockCapsule
+        <CourtDockCapsule
           orientation="vertical"
-          activeTab={isLandscapeDrawerOpen ? activeCamoTab : null}
-          onSelectTab={handleSelectCamoTab}
+          activeTab={isLandscapeDrawerOpen ? activeStudioTab : null}
+          onSelectTab={handleSelectStudioTab}
         />
       )}
 
-      {/* PHONE LANDSCAPE: Floating Left Camo Card Drawer + Right-Edge Grabber Handle */}
+      {/* PHONE LANDSCAPE: Floating Left Control Drawer + Right-Edge Grabber Handle */}
       {isPhoneLandscape && isLandscapeDrawerOpen && (
         <div
           className="fixed z-40 flex items-center gap-1.5"
@@ -2589,31 +2729,31 @@ export default function StudioPage() {
             width: 'min(320px, calc(100vw - 6rem))',
           }}
         >
-          <div className="flex-1 h-full rounded-[22px] bg-[#131218]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col">
-            {renderCamoInspectorBody(false)}
+          <div className="flex-1 h-full rounded-[22px] bg-[#120e0b]/95 backdrop-blur-2xl border border-[#3a2818] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col">
+            {renderStudioInspectorBody(false)}
           </div>
           <button
             type="button"
             onClick={() => setIsLandscapeDrawerOpen(false)}
-            className="w-2.5 h-16 flex items-center justify-center shrink-0 group cursor-pointer"
-            title="Collapse Inspector"
-            aria-label="Collapse Inspector"
+            className="w-3 h-16 flex items-center justify-center shrink-0 group cursor-pointer touch-manipulation"
+            title="Collapse Controls"
+            aria-label="Collapse Controls"
           >
-            <span className="w-1 h-12 rounded-full bg-white/30 group-hover:bg-white/70 transition block" />
+            <span className="w-1 h-12 rounded-full bg-[#ff6b1a]/45 group-hover:bg-[#ff6b1a] transition block" />
           </button>
         </div>
       )}
 
-      {/* PHONE LANDSCAPE: Top-Right Floating Liquid Glass Action Buttons */}
+      {/* PHONE LANDSCAPE: Top-Right Floating Action Buttons */}
       {isPhoneLandscape && (
-        <CamoActionButtons
+        <CourtActionButtons
           layout="landscape-float"
           isStreaming={isStreaming}
           isScoreboardConnected={isScoreboardConnected}
           recordingState={recordingState}
           relayStats={relayStats}
           isPopoverOpen={isPopoverOpen}
-          isScoreboardActive={isLandscapeDrawerOpen && activeCamoTab === 'layers' && layersSubMode === 'scoreboard'}
+          isScoreboardActive={isLandscapeDrawerOpen && activeStudioTab === 'layers' && layersSubMode === 'scoreboard'}
           onToggleRecording={handleToggleRecording}
           onToggleStreaming={handleToggleStreaming}
           onOpenScoreboardTab={handleOpenScoreboardQuick}
@@ -2621,8 +2761,8 @@ export default function StudioPage() {
         />
       )}
 
-      {/* SHARED: Frosted Glass Popover Menu (Exact Phone & Fold Screenshot 4) */}
-      <CamoSettingsPopover
+      {/* SHARED: Hoop Culture Studio Popover Menu */}
+      <CourtSettingsPopover
         isOpen={isPopoverOpen}
         onClose={() => setIsPopoverOpen(false)}
         user={user}
@@ -2637,12 +2777,12 @@ export default function StudioPage() {
           if (!isPhone) {
             setIsScenesDrawerOpen(true);
           } else {
-            setActiveCamoTab('scenes');
+            setActiveStudioTab('scenes');
             if (isPhoneLandscape) setIsLandscapeDrawerOpen(true);
           }
         }}
         onOpenBrandPanel={() => {
-          setActiveCamoTab('adjust');
+          setActiveStudioTab('adjust');
           if (!isPhone) setIsTabletSidebarOpen(true);
           else if (isPhoneLandscape) setIsLandscapeDrawerOpen(true);
         }}

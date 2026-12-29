@@ -28,10 +28,10 @@ import { User } from 'firebase/auth';
 import { RecordingState } from '@/services/recorder';
 import { StreamDestinations } from '@/types/streamlabs';
 
-export type CamoPanelTab = 'camera' | 'audio' | 'layers' | 'adjust' | 'scenes';
+export type StudioPanelTab = 'camera' | 'audio' | 'layers' | 'adjust' | 'scenes';
 
-const GLASS_SURFACE =
-  'bg-white/[0.11] hover:bg-white/[0.17] backdrop-blur-2xl border border-white/[0.18] shadow-[0_8px_28px_rgba(0,0,0,0.45)]';
+const HARDWOOD_GLASS =
+  'bg-[#1a130e]/85 hover:bg-[#261b14]/90 backdrop-blur-2xl border border-[#ff6b1a]/25 shadow-[0_8px_28px_rgba(0,0,0,0.6)]';
 
 function formatRecDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -39,7 +39,7 @@ function formatRecDuration(seconds: number): string {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 }
 
-interface CamoActionButtonsProps {
+interface CourtActionButtonsProps {
   layout: 'portrait-top' | 'landscape-float';
   isStreaming: boolean;
   isScoreboardConnected: boolean;
@@ -53,7 +53,7 @@ interface CamoActionButtonsProps {
   onTogglePopover: () => void;
 }
 
-export const CamoActionButtons: React.FC<CamoActionButtonsProps> = ({
+export const CourtActionButtons: React.FC<CourtActionButtonsProps> = ({
   layout,
   isStreaming,
   isScoreboardConnected,
@@ -70,33 +70,28 @@ export const CamoActionButtons: React.FC<CamoActionButtonsProps> = ({
     <button
       type="button"
       onClick={onToggleRecording}
-      className={`relative h-11 rounded-full flex items-center justify-center transition active:scale-95 ${
+      className={`relative min-h-[44px] min-w-[44px] h-11 rounded-full flex items-center justify-center touch-manipulation transition active:scale-95 ${
         recordingState.isRecording
-          ? 'px-3 gap-1.5 bg-rose-600/90 border border-rose-400/70 text-white shadow-[0_8px_28px_rgba(225,29,72,0.45)]'
-          : `w-11 text-white ${GLASS_SURFACE}`
+          ? 'px-3 gap-1.5 bg-rose-600 border border-rose-300/70 text-white shadow-[0_8px_28px_rgba(225,29,72,0.5)]'
+          : `px-2.5 gap-1.5 text-[#f2ede8] ${HARDWOOD_GLASS}`
       }`}
       title={recordingState.isRecording ? 'Stop Recording' : 'Record Local MP4'}
       aria-label={recordingState.isRecording ? 'Stop recording' : 'Start recording'}
     >
-      {/* Concentric record glyph matching Camo Studio */}
       <span
-        className={`w-[22px] h-[22px] rounded-full border-2 flex items-center justify-center shrink-0 ${
-          recordingState.isRecording ? 'border-white' : 'border-white/95'
+        className={`w-3 h-3 rounded-full shrink-0 ${
+          recordingState.isRecording
+            ? 'bg-white animate-pulse'
+            : 'bg-rose-500 ring-2 ring-rose-400/40'
         }`}
-      >
-        <span
-          className={`w-2.5 h-2.5 rounded-full ${
-            recordingState.isRecording ? 'bg-white animate-pulse' : 'bg-white'
-          }`}
-        />
+      />
+      <span className="font-mono text-[11px] font-black tracking-wide leading-none">
+        {recordingState.isRecording
+          ? formatRecDuration(recordingState.durationSeconds)
+          : 'REC'}
       </span>
-      {recordingState.isRecording && (
-        <span className="font-mono text-[11px] font-bold leading-none">
-          {formatRecDuration(recordingState.durationSeconds)}
-        </span>
-      )}
       {!recordingState.isRecording && recordingState.recordedBytes > 0 && (
-        <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0b0a0e]" />
+        <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#080605]" />
       )}
     </button>
   );
@@ -105,48 +100,52 @@ export const CamoActionButtons: React.FC<CamoActionButtonsProps> = ({
     <button
       type="button"
       onClick={onToggleStreaming}
-      className={`relative h-11 rounded-full flex items-center justify-center transition active:scale-95 ${
+      className={`relative min-h-[44px] min-w-[44px] h-11 px-3 gap-1.5 rounded-full flex items-center justify-center touch-manipulation transition active:scale-95 ${
         isStreaming
-          ? 'px-3 gap-1.5 bg-[#e8430a] border border-[#ff8555]/70 text-white shadow-[0_8px_28px_rgba(232,67,10,0.55)] animate-pulse'
-          : `w-11 text-white ${GLASS_SURFACE}`
+          ? 'bg-[#e8430a] border border-[#fbbf24]/70 text-white shadow-[0_8px_28px_rgba(232,67,10,0.6)] animate-pulse'
+          : 'bg-[#e8430a]/20 hover:bg-[#e8430a]/35 border border-[#ff6b1a]/60 text-[#ff9352] shadow-[0_8px_28px_rgba(0,0,0,0.6)] backdrop-blur-2xl'
       }`}
       title={isStreaming ? 'End Live Broadcast' : 'Go Live'}
       aria-label={isStreaming ? 'End live broadcast' : 'Go live'}
     >
-      <Radio size={20} strokeWidth={2} />
-      {isStreaming && (
-        <span className="font-mono text-[10px] font-black uppercase leading-none">
-          {relayStats && parseFloat(relayStats.mbSent) > 0 ? `${relayStats.mbSent}M` : 'LIVE'}
-        </span>
-      )}
+      <Radio size={17} strokeWidth={2.2} />
+      <span className="font-mono text-[11px] font-black uppercase tracking-wide leading-none">
+        {isStreaming && relayStats && parseFloat(relayStats.mbSent) > 0
+          ? `${relayStats.mbSent}M`
+          : 'LIVE'}
+      </span>
     </button>
   );
 
   const groupedPill = (
     <div
-      className={`h-11 rounded-full px-1 flex items-center gap-0.5 ${GLASS_SURFACE}`}
+      className={`h-11 rounded-full px-1 flex items-center gap-0.5 ${HARDWOOD_GLASS}`}
     >
       <button
         type="button"
         onClick={onOpenScoreboardTab}
-        className={`w-9 h-9 rounded-full flex items-center justify-center transition active:scale-95 ${
-          isScoreboardActive ? 'bg-white/20 text-[#ff6b1a]' : 'text-white/90 hover:text-white hover:bg-white/10'
+        className={`min-w-[44px] min-h-[44px] w-11 h-10 rounded-full flex items-center justify-center touch-manipulation transition active:scale-95 ${
+          isScoreboardActive
+            ? 'bg-[#e8430a]/25 text-[#fbbf24]'
+            : 'text-[#f2ede8]/90 hover:text-white hover:bg-white/10'
         }`}
         title="Scoreboard & Layers"
         aria-label="Open Scoreboard and Layers"
       >
-        <Monitor size={18} strokeWidth={1.9} />
+        <Monitor size={18} strokeWidth={2} />
       </button>
       <button
         type="button"
         onClick={onTogglePopover}
-        className={`w-9 h-9 rounded-full flex items-center justify-center transition active:scale-95 ${
-          isPopoverOpen ? 'bg-white/20 text-[#ff6b1a]' : 'text-white/90 hover:text-white hover:bg-white/10'
+        className={`min-w-[44px] min-h-[44px] w-11 h-10 rounded-full flex items-center justify-center touch-manipulation transition active:scale-95 ${
+          isPopoverOpen
+            ? 'bg-[#e8430a]/25 text-[#fbbf24]'
+            : 'text-[#f2ede8]/90 hover:text-white hover:bg-white/10'
         }`}
         title="Studio Menu & Settings"
         aria-label="Open Studio Menu"
       >
-        <Settings size={18} strokeWidth={1.9} />
+        <Settings size={18} strokeWidth={2} />
       </button>
     </div>
   );
@@ -154,19 +153,19 @@ export const CamoActionButtons: React.FC<CamoActionButtonsProps> = ({
   const emblemBtn = (
     <Link
       href="/"
-      className={`relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 transition active:scale-95 ${GLASS_SURFACE}`}
+      className={`relative min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center shrink-0 touch-manipulation transition active:scale-95 ${HARDWOOD_GLASS}`}
       title="Hoop Culture Home"
       aria-label="Hoop Culture Home"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/hoop-culture-logo2.png" alt="Hoop Culture" className="w-6 h-6 object-contain" />
       <span
-        className={`absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#0b0a0e] ${
+        className={`absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#080605] ${
           isStreaming
             ? 'bg-rose-500 animate-pulse'
             : isScoreboardConnected
               ? 'bg-emerald-400'
-              : 'bg-amber-400'
+              : 'bg-[#fbbf24]'
         }`}
       />
     </Link>
@@ -175,15 +174,15 @@ export const CamoActionButtons: React.FC<CamoActionButtonsProps> = ({
   if (layout === 'portrait-top') {
     return (
       <div
-        className="w-full shrink-0 flex items-center justify-between gap-2 px-3 pb-2 z-40 select-none"
+        className="w-full shrink-0 flex items-center justify-between gap-1.5 px-2.5 pb-2 z-40 select-none"
         style={{
-          paddingTop: 'calc(0.5rem + env(safe-area-inset-top))',
-          paddingLeft: 'calc(0.75rem + env(safe-area-inset-left))',
-          paddingRight: 'calc(0.75rem + env(safe-area-inset-right))',
+          paddingTop: 'calc(0.45rem + env(safe-area-inset-top))',
+          paddingLeft: 'calc(0.65rem + env(safe-area-inset-left))',
+          paddingRight: 'calc(0.65rem + env(safe-area-inset-right))',
         }}
       >
         {emblemBtn}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {recordBtn}
           {liveBtn}
           {groupedPill}
@@ -208,20 +207,20 @@ export const CamoActionButtons: React.FC<CamoActionButtonsProps> = ({
   );
 };
 
-interface CamoDockCapsuleProps {
+interface CourtDockCapsuleProps {
   orientation: 'horizontal' | 'vertical';
-  activeTab: CamoPanelTab | null;
-  onSelectTab: (tab: CamoPanelTab) => void;
+  activeTab: StudioPanelTab | null;
+  onSelectTab: (tab: StudioPanelTab) => void;
 }
 
-const DOCK_ITEMS: { id: Exclude<CamoPanelTab, 'scenes'>; label: string; icon: React.ReactNode }[] = [
-  { id: 'camera', label: 'Camera', icon: <Video size={20} strokeWidth={1.9} /> },
-  { id: 'audio', label: 'Audio', icon: <Mic size={20} strokeWidth={1.9} /> },
-  { id: 'layers', label: 'Scoreboard & Layers', icon: <Layers size={20} strokeWidth={1.9} /> },
-  { id: 'adjust', label: 'Brand & Overlays', icon: <SlidersHorizontal size={20} strokeWidth={1.9} /> },
+const DOCK_ITEMS: { id: Exclude<StudioPanelTab, 'scenes'>; label: string; shortLabel: string; icon: React.ReactNode }[] = [
+  { id: 'camera', label: 'Camera Controls', shortLabel: 'CAM', icon: <Video size={18} strokeWidth={2} /> },
+  { id: 'audio', label: 'Audio Console', shortLabel: 'MIC', icon: <Mic size={18} strokeWidth={2} /> },
+  { id: 'layers', label: 'Scoreboard & Layers', shortLabel: 'DECK', icon: <Layers size={18} strokeWidth={2} /> },
+  { id: 'adjust', label: 'Brand & Overlays', shortLabel: 'BRAND', icon: <SlidersHorizontal size={18} strokeWidth={2} /> },
 ];
 
-export const CamoDockCapsule: React.FC<CamoDockCapsuleProps> = ({
+export const CourtDockCapsule: React.FC<CourtDockCapsuleProps> = ({
   orientation,
   activeTab,
   onSelectTab,
@@ -230,10 +229,9 @@ export const CamoDockCapsule: React.FC<CamoDockCapsuleProps> = ({
 
   const dockContent = (
     <>
-      {/* Main 4-Icon Liquid Glass Capsule (no text labels, matching Camo Studio exactly) */}
       <div
-        className={`pointer-events-auto rounded-full bg-white/[0.11] backdrop-blur-2xl border border-white/[0.18] shadow-[0_12px_36px_rgba(0,0,0,0.55)] flex items-center ${
-          isHorizontal ? 'h-[54px] px-1.5 gap-1' : 'w-12 py-1.5 flex-col gap-1'
+        className={`pointer-events-auto rounded-2xl bg-[#16100c]/90 backdrop-blur-2xl border border-[#3a2818] shadow-[0_12px_36px_rgba(0,0,0,0.65)] flex items-center ${
+          isHorizontal ? 'h-[58px] px-1.5 gap-1' : 'w-12 py-1.5 flex-col gap-1'
         }`}
       >
         {DOCK_ITEMS.map((item) => {
@@ -243,37 +241,46 @@ export const CamoDockCapsule: React.FC<CamoDockCapsuleProps> = ({
               key={item.id}
               type="button"
               onClick={() => onSelectTab(item.id)}
-              className={`${
-                isHorizontal ? 'w-[54px] h-[42px]' : 'w-9 h-10'
-              } rounded-full flex items-center justify-center transition active:scale-95 ${
+              className={`pointer-events-auto touch-manipulation ${
+                isHorizontal ? 'min-w-[54px] h-[46px] px-2 flex-col gap-0.5' : 'w-10 h-11 min-h-[44px]'
+              } rounded-xl flex items-center justify-center transition active:scale-95 ${
                 isActive
-                  ? 'bg-white/[0.16] text-[#ff6b1a] shadow-inner'
-                  : 'text-white/90 hover:text-white hover:bg-white/[0.08]'
+                  ? 'bg-[#e8430a]/22 border border-[#ff6b1a]/50 text-[#ff6b1a] shadow-inner'
+                  : 'border border-transparent text-[#d6cbbd]/85 hover:text-white hover:bg-white/[0.06]'
               }`}
               title={item.label}
               aria-label={item.label}
             >
               {item.icon}
+              {isHorizontal && (
+                <span className="text-[9px] font-black uppercase tracking-wider leading-none">
+                  {item.shortLabel}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* Separate Circular Scenes Gallery Button (4 squares) */}
       <button
         type="button"
         onClick={() => onSelectTab('scenes')}
-        className={`pointer-events-auto ${
-          isHorizontal ? 'w-[54px] h-[54px]' : 'w-12 h-12'
-        } rounded-full backdrop-blur-2xl border shadow-[0_12px_36px_rgba(0,0,0,0.55)] flex items-center justify-center transition active:scale-95 ${
+        className={`pointer-events-auto touch-manipulation ${
+          isHorizontal ? 'min-w-[58px] h-[58px] flex-col gap-0.5 px-2' : 'w-12 h-12 min-h-[44px]'
+        } rounded-2xl backdrop-blur-2xl border shadow-[0_12px_36px_rgba(0,0,0,0.65)] flex items-center justify-center transition active:scale-95 ${
           activeTab === 'scenes'
-            ? 'bg-[#e8430a]/25 border-[#ff6b1a]/70 text-[#ff6b1a]'
-            : 'bg-white/[0.11] hover:bg-white/[0.17] border-white/[0.18] text-white'
+            ? 'bg-[#e8430a]/28 border-[#fbbf24]/70 text-[#fbbf24]'
+            : 'bg-[#16100c]/90 hover:bg-[#231912] border-[#3a2818] text-[#f2ede8]'
         }`}
-        title="Scenes Gallery"
-        aria-label="Scenes Gallery"
+        title="Court Scenes Deck"
+        aria-label="Court Scenes Deck"
       >
-        <LayoutGrid size={20} strokeWidth={1.9} />
+        <LayoutGrid size={19} strokeWidth={2} />
+        {isHorizontal && (
+          <span className="text-[8.5px] font-black uppercase tracking-wider leading-none">
+            SCENES
+          </span>
+        )}
       </button>
     </>
   );
@@ -281,9 +288,9 @@ export const CamoDockCapsule: React.FC<CamoDockCapsuleProps> = ({
   if (isHorizontal) {
     return (
       <div
-        className="fixed inset-x-0 z-40 flex items-center justify-center gap-3 pointer-events-none select-none"
+        className="fixed inset-x-0 z-40 flex items-center justify-center gap-2.5 pointer-events-none select-none px-2"
         style={{
-          bottom: 'calc(0.75rem + env(safe-area-inset-bottom))',
+          bottom: 'calc(0.65rem + env(safe-area-inset-bottom))',
         }}
       >
         {dockContent}
@@ -295,7 +302,7 @@ export const CamoDockCapsule: React.FC<CamoDockCapsuleProps> = ({
     <div
       className="fixed top-1/2 -translate-y-1/2 z-40 flex flex-col items-center gap-2.5 pointer-events-none select-none"
       style={{
-        left: 'calc(0.65rem + env(safe-area-inset-left))',
+        left: 'calc(0.6rem + env(safe-area-inset-left))',
       }}
     >
       {dockContent}
@@ -303,7 +310,7 @@ export const CamoDockCapsule: React.FC<CamoDockCapsuleProps> = ({
   );
 };
 
-interface CamoSettingsPopoverProps {
+interface CourtSettingsPopoverProps {
   isOpen: boolean;
   onClose: () => void;
   user: User | null;
@@ -326,7 +333,7 @@ interface CamoSettingsPopoverProps {
   onSignOut: () => void;
 }
 
-export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
+export const CourtSettingsPopover: React.FC<CourtSettingsPopoverProps> = ({
   isOpen,
   onClose,
   user,
@@ -356,7 +363,7 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
   const shortCourt = assignedCourt.split('—')[0].trim();
 
   const rowCls =
-    'w-full px-4 py-2.5 flex items-center gap-3 text-[13px] font-medium text-white/95 hover:bg-white/[0.10] active:bg-white/[0.16] transition text-left';
+    'w-full min-h-[44px] px-4 py-2.5 flex items-center gap-3 text-[13px] font-medium text-[#f2ede8] hover:bg-[#e8430a]/15 active:bg-[#e8430a]/25 touch-manipulation transition text-left cursor-pointer';
 
   const cycleCourt = () => {
     const idx = courtOptions.indexOf(assignedCourt);
@@ -366,14 +373,26 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className="fixed inset-0 z-[45]" onClick={onClose} />
       <div
-        className="fixed z-50 w-[244px] max-h-[calc(100dvh-5.5rem)] overflow-y-auto no-scrollbar rounded-[24px] bg-[#1a1820]/75 backdrop-blur-2xl border border-white/20 shadow-[0_24px_64px_rgba(0,0,0,0.65)] py-1.5 text-white select-none"
+        className="fixed z-50 w-[264px] max-h-[calc(100dvh-5.5rem)] overflow-y-auto no-scrollbar rounded-2xl bg-[#140f0b]/95 backdrop-blur-2xl border border-[#3a2818] shadow-[0_24px_64px_rgba(0,0,0,0.85)] py-1.5 text-[#f2ede8] select-none"
         style={{
-          top: 'calc(3.85rem + env(safe-area-inset-top))',
+          top: 'calc(4rem + env(safe-area-inset-top))',
           right: 'calc(0.75rem + env(safe-area-inset-right))',
         }}
       >
+        {/* Hoop Culture Brand Header */}
+        <div className="px-4 py-2.5 flex items-center gap-2.5 border-b border-[#2a1e15] mb-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/hoop-culture-logo2.png" alt="Hoop Culture" className="w-7 h-7 object-contain shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[11px] font-black uppercase tracking-[0.14em] text-[#ff6b1a] truncate">
+              Hoop Culture Studio
+            </div>
+            <div className="text-[10px] font-medium text-[#d6cbbd]/65 truncate">{shortCourt}</div>
+          </div>
+        </div>
+
         <button
           type="button"
           onClick={() => {
@@ -382,8 +401,8 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           }}
           className={rowCls}
         >
-          <Maximize2 size={16} className="text-white/80 shrink-0" />
-          <span>Full Screen</span>
+          <Maximize2 size={16} className="text-[#fbbf24] shrink-0" />
+          <span>Theater / Full Screen</span>
         </button>
 
         <button
@@ -394,8 +413,8 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           }}
           className={rowCls}
         >
-          <LayoutGrid size={16} className="text-white/80 shrink-0" />
-          <span>Gallery</span>
+          <LayoutGrid size={16} className="text-[#d6cbbd] shrink-0" />
+          <span>Court Scenes Deck</span>
         </button>
 
         <button
@@ -406,7 +425,7 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           }}
           className={rowCls}
         >
-          <Palette size={16} className="text-white/80 shrink-0" />
+          <Palette size={16} className="text-[#d6cbbd] shrink-0" />
           <span>Brand &amp; Watermark</span>
         </button>
 
@@ -418,11 +437,11 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           }}
           className={rowCls}
         >
-          <Zap size={16} className="text-amber-300 shrink-0" />
-          <span>10s Instant Replay</span>
+          <Zap size={16} className="text-[#fbbf24] shrink-0" />
+          <span>10s Slow-Mo Replay</span>
         </button>
 
-        <div className="my-1 border-t border-white/10" />
+        <div className="my-1 border-t border-[#2a1e15]" />
 
         <button
           type="button"
@@ -433,14 +452,14 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           className={rowCls}
         >
           <Cloud size={16} className="text-sky-300 shrink-0" />
-          <span className="flex-1">Platforms</span>
-          <span className={`w-2 h-2 rounded-full ${hasPlatform ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+          <span className="flex-1">Broadcast Platforms</span>
+          <span className={`w-2.5 h-2.5 rounded-full ${hasPlatform ? 'bg-emerald-400' : 'bg-[#fbbf24]'}`} />
         </button>
 
         <button type="button" onClick={cycleCourt} className={rowCls}>
           <MapPin size={16} className="text-[#ff6b1a] shrink-0" />
-          <span className="flex-1 truncate">{shortCourt}</span>
-          <Check size={14} className="text-white/50 shrink-0" />
+          <span className="flex-1 truncate">Court: {shortCourt}</span>
+          <Check size={14} className="text-[#fbbf24]/80 shrink-0" />
         </button>
 
         <button
@@ -451,12 +470,12 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           }}
           className={rowCls}
         >
-          <Activity size={16} className={isScoreboardConnected ? 'text-emerald-400 shrink-0' : 'text-amber-400 shrink-0'} />
+          <Activity size={16} className={isScoreboardConnected ? 'text-emerald-400 shrink-0' : 'text-[#fbbf24] shrink-0'} />
           <span className="flex-1 truncate">
             {isScoreboardConnected
               ? scoreboardSyncUser
                 ? scoreboardSyncUser.split('@')[0]
-                : 'Synced'
+                : 'Scoreboard Synced'
               : 'Pair Scoreboard'}
           </span>
         </button>
@@ -469,8 +488,8 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           }}
           className={rowCls}
         >
-          <UserPlus size={16} className="text-white/80 shrink-0" />
-          <span>Invite Guest</span>
+          <UserPlus size={16} className="text-[#d6cbbd] shrink-0" />
+          <span>Invite Commentator</span>
         </button>
 
         {!recordingState.isRecording && recordingState.recordedBytes > 0 && (
@@ -487,7 +506,7 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           </button>
         )}
 
-        <div className="my-1 border-t border-white/10" />
+        <div className="my-1 border-t border-[#2a1e15]" />
 
         <a
           href="https://engine.hoopculture.ca"
@@ -495,7 +514,7 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           rel="noopener noreferrer"
           className={rowCls}
         >
-          <ExternalLink size={15} className="text-white/70 shrink-0" />
+          <ExternalLink size={15} className="text-[#d6cbbd]/70 shrink-0" />
           <span>Commissioner Engine</span>
         </a>
 
@@ -505,11 +524,11 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           rel="noopener noreferrer"
           className={rowCls}
         >
-          <ExternalLink size={15} className="text-white/70 shrink-0" />
+          <ExternalLink size={15} className="text-[#d6cbbd]/70 shrink-0" />
           <span>Scoreboard Control</span>
         </a>
 
-        <div className="my-1 border-t border-white/10" />
+        <div className="my-1 border-t border-[#2a1e15]" />
 
         {user ? (
           <button
@@ -523,7 +542,7 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
             <LogOut size={16} className="shrink-0" />
             <div className="min-w-0 flex-1">
               <div>Sign Out</div>
-              <div className="text-[10px] font-mono text-white/50 truncate">{user.email}</div>
+              <div className="text-[10px] font-mono text-[#d6cbbd]/50 truncate">{user.email}</div>
             </div>
           </button>
         ) : (
@@ -548,8 +567,8 @@ export const CamoSettingsPopover: React.FC<CamoSettingsPopoverProps> = ({
           }}
           className={rowCls}
         >
-          <Settings size={16} className="text-white/80 shrink-0" />
-          <span>Settings</span>
+          <Settings size={16} className="text-[#d6cbbd] shrink-0" />
+          <span>Studio Settings</span>
         </button>
       </div>
     </>
