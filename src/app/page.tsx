@@ -4,13 +4,10 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import {
-  Tv,
   Radio,
   Layers,
   MapPin,
-  Zap,
   Users,
-  HardDrive,
   ArrowRight,
   LogIn,
   LogOut,
@@ -21,7 +18,11 @@ import {
   Video,
   Check,
   ExternalLink,
+  Film,
+  MonitorSmartphone,
+  ShieldCheck,
 } from 'lucide-react';
+import { HeroStudioPreviewCard, LeaguePacksShowcase } from '@/components/landing/StudioShowcasePreview';
 import { APP_VERSION, APP_FULL_VERSION } from '@/constants/version';
 
 const COURTS = [
@@ -100,14 +101,7 @@ export default function LandingPage() {
               style={COND_STYLE}
               className="text-[13px] font-bold uppercase tracking-[1.8px] text-[#a09080] hover:text-[#f2ede8] transition-colors whitespace-nowrap"
             >
-              Studio Console
-            </a>
-            <a
-              href="#courts"
-              style={COND_STYLE}
-              className="text-[13px] font-bold uppercase tracking-[1.8px] text-[#a09080] hover:text-[#f2ede8] transition-colors whitespace-nowrap"
-            >
-              Courts
+              Studio &amp; Packs
             </a>
             <a
               href="#features"
@@ -115,6 +109,13 @@ export default function LandingPage() {
               className="text-[13px] font-bold uppercase tracking-[1.8px] text-[#a09080] hover:text-[#f2ede8] transition-colors whitespace-nowrap"
             >
               Features
+            </a>
+            <a
+              href="#courts"
+              style={COND_STYLE}
+              className="text-[13px] font-bold uppercase tracking-[1.8px] text-[#a09080] hover:text-[#f2ede8] transition-colors whitespace-nowrap"
+            >
+              Courts
             </a>
             <a
               href="#android"
@@ -186,9 +187,9 @@ export default function LandingPage() {
           <div className="md:hidden border-b border-[#2a1e14] bg-[#0c0907] px-5 py-4 space-y-4">
             <nav className="flex flex-col gap-1" aria-label="Mobile Navigation">
               {[
-                { href: '#studio-preview', label: 'Studio Console' },
-                { href: '#courts', label: 'Courts' },
+                { href: '#studio-preview', label: 'Studio & Packs' },
                 { href: '#features', label: 'Features' },
+                { href: '#courts', label: 'Courts' },
                 { href: '#android', label: 'Android App' },
               ].map((item) => (
                 <a
@@ -262,12 +263,12 @@ export default function LandingPage() {
                   style={DISPLAY_STYLE}
                   className="mt-4 mb-5 text-[clamp(2.55rem,5.6vw,4.65rem)] leading-[0.96] tracking-[0.6px] uppercase text-[#f2ede8] font-normal"
                 >
-                  OBS Studio Inside
-                  <span className="block text-[#e8430a]">Your iPad &amp; Tablet</span>
+                  Broadcast Studio
+                  <span className="block text-[#e8430a]">On Phone, Fold &amp; iPad</span>
                 </h1>
 
                 <p className="text-[15.5px] leading-[1.65] text-[#a09080] max-w-[540px] mb-7">
-                  Walk into any gym carrying only a tablet. Mount it on a tripod, select your court, sync live Hoop Culture scoreboards, and stream 1080p directly to Facebook Live, YouTube, or Custom RTMP.
+                  Walk into any gym with an iPhone, Galaxy Z Fold, Android phone, or iPad. Load official League Scene Packs, sync live Hoop Culture scoreboards, bring in two-way WebRTC guests, stream 1080p60 to Facebook or YouTube, and record locally in 4K UHD.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto mb-5">
@@ -308,7 +309,7 @@ export default function LandingPage() {
                     style={COND_STYLE}
                     className="uppercase tracking-[1.6px] text-[#a09080] hover:text-[#ff6b1a] transition-colors"
                   >
-                    See Studio Console ↓
+                    See Studio &amp; Packs ↓
                   </a>
                   <a
                     href="https://scoreboard.hoopculture.ca"
@@ -331,10 +332,10 @@ export default function LandingPage() {
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8 pt-5 border-t border-[#2a1e14] w-full">
                   {[
-                    { val: '1080p60', label: 'Direct GPU Video' },
-                    { val: '4 Courts', label: 'Independent Feeds' },
-                    { val: '5 Docks', label: 'Scenes, Audio & Replay' },
-                    { val: 'Local MP4', label: 'Zero Cloud Fees' },
+                    { val: '4K UHD', label: 'Up to 60 FPS Local Rec' },
+                    { val: 'All Screens', label: 'iPhone, Fold & iPad' },
+                    { val: '4 League Packs', label: '+ Logo Stinger FX' },
+                    { val: '2-Way Guest', label: 'Live WebRTC Call' },
                   ].map((stat) => (
                     <div key={stat.val} className="flex flex-col gap-0.5">
                       <span
@@ -355,58 +356,7 @@ export default function LandingPage() {
               </div>
 
               {/* Right Hero Preview Card */}
-              <aside
-                aria-label="Hoop Culture Broadcast Studio Preview"
-                className="bg-[#120e0b] border border-[#3a2818] rounded-[10px] overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col"
-              >
-                <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#080605]/85 border-b border-[#2a1e14]">
-                  <span
-                    style={COND_STYLE}
-                    className="text-[12px] font-extrabold uppercase tracking-[2px] text-[#f2ede8]"
-                  >
-                    Hoop Culture Broadcast Studio
-                  </span>
-                  <span
-                    style={COND_STYLE}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[#e8430a]/45 bg-[#e8430a]/15 text-[11px] font-extrabold uppercase tracking-[1.5px] text-[#ff8c52] whitespace-nowrap"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
-                    1080p Live
-                  </span>
-                </div>
-
-                <div className="relative aspect-video bg-[#080605]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/promo-broadcast-studio.jpg"
-                    alt="Hoop Culture Broadcast Studio running inside a courtside iPad Pro with live basketball program feed, Stadium Pill scorebug, 5-dock OBS console, and instant replay"
-                    className="w-full h-full object-cover block"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-[#2a1e14] bg-[#100d0a]">
-                  {[
-                    { title: 'Facebook & YouTube', sub: '1-tap live stream' },
-                    { title: 'Live Scoreboard HUD', sub: 'Instant court sync' },
-                    { title: '10s Slow-Mo Replay', sub: '+ Local MP4 rec' },
-                  ].map((perk, idx) => (
-                    <div
-                      key={perk.title}
-                      className={`px-3 py-3.5 text-center ${
-                        idx < 2 ? 'border-b sm:border-b-0 sm:border-r border-[#2a1e14]' : ''
-                      }`}
-                    >
-                      <strong
-                        style={COND_STYLE}
-                        className="block text-[12px] font-extrabold uppercase tracking-[1.4px] text-[#f2ede8]"
-                      >
-                        {perk.title}
-                      </strong>
-                      <span className="block text-[12px] text-[#a09080] mt-0.5">{perk.sub}</span>
-                    </div>
-                  ))}
-                </div>
-              </aside>
+              <HeroStudioPreviewCard />
             </div>
 
             {/* Active Operator Session Strip (Signed-In Only) */}
@@ -462,7 +412,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* STUDIO CONSOLE SHOWCASE */}
+        {/* STUDIO CONSOLE & LEAGUE PACKS SHOWCASE */}
         <section id="studio-preview" className="bg-[#100d0a] border-b border-[#2a1e14] py-14 sm:py-16 lg:py-[72px]">
           <div className="max-w-[1220px] mx-auto px-4 sm:px-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-10 items-end mb-8">
@@ -473,46 +423,44 @@ export default function LandingPage() {
                     style={COND_STYLE}
                     className="text-[12px] font-extrabold uppercase tracking-[2.4px] text-[#ff6b1a]"
                   >
-                    Studio Console
+                    Studio Console &amp; League Packs
                   </span>
                 </div>
                 <h2
                   style={DISPLAY_STYLE}
                   className="text-[clamp(2rem,4vw,3rem)] leading-[1] uppercase text-[#f2ede8] font-normal"
                 >
-                  Broadcast Truck Power on One Screen
+                  4 League Packs. 5 Scoreboards. Every Screen.
                 </h2>
               </div>
               <p className="text-[15px] leading-[1.6] text-[#a09080] max-w-[560px] lg:justify-self-end">
-                Everything a courtside producer needs lives inside one dark-studio layout: live camera preview, dual Studio Mode transitions, audio mixer, scoreboard controller, and one-tap 10-second slow-mo replay.
+                Switch scenes with the animated Hoop Culture Logo Stinger, change scoreboard overlays on the fly, and run the same responsive broadcast console on iPhone, Galaxy Z Fold, iPad, or desktop.
               </p>
             </div>
 
-            <figure className="w-full rounded-[10px] overflow-hidden border border-[#3a2818] bg-[#080605] shadow-[0_26px_70px_rgba(0,0,0,0.72)]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/promo-broadcast-studio.jpg"
-                alt="Hoop Culture Broadcast Studio interface overview showing 1080p live streaming, 5-dock studio console, built-in scoreboard control, and 10-second slow-mo replay"
-                className="w-full h-auto block"
-              />
-            </figure>
+            <LeaguePacksShowcase />
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
               {[
                 {
                   step: 'Step 01',
-                  title: 'Mount & Pick Your Court',
-                  copy: 'Set your iPad or Android tablet on a courtside tripod, choose Court 1 through Court 4, and line up your camera angle with built-in zoom controls.',
+                  title: 'Any Phone, Fold, or iPad',
+                  copy: 'Responsive portrait & landscape switcher with Rear Court / Front Cam primary lens routing and 1x–5x zoom.',
                 },
                 {
                   step: 'Step 02',
-                  title: 'Connect Live Scoreboard',
-                  copy: 'Pair with Hoop Culture Scoreboard on a second tablet or phone so every point, foul, period change, and 24-second reset updates on screen live.',
+                  title: 'Pick League Pack & Overlay',
+                  copy: 'Choose Hoop Culture, AFBL, TNBL, or 6ix Side scenes and toggle Stadium Pill, Scorebug 2, Lower Third, NBC Pro, or Classic NBA independently.',
                 },
                 {
                   step: 'Step 03',
-                  title: 'Go Live & Record MP4',
-                  copy: 'Stream 1080p straight to Facebook Live, YouTube, or Custom RTMP while saving high-bitrate MP4 copies and 10-second slow-mo replays locally.',
+                  title: 'Go Live with 2-Way Guests',
+                  copy: 'Pair your unified Hoop Culture login for auto scoreboard sync and invite commentators or post-game interviewees via /guest.',
+                },
+                {
+                  step: 'Step 04',
+                  title: 'Stream 1080p60 & Record 4K UHD',
+                  copy: 'Broadcast to Facebook Live, YouTube, or Custom RTMP while saving hardware H.264 4K UHD / 2K QHD MP4s and 10s slow-mo replays locally.',
                 },
               ].map((card) => (
                 <article
@@ -681,7 +629,7 @@ export default function LandingPage() {
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
-                      <Zap size={18} />
+                      <Film size={18} />
                     </span>
                     <span className="font-mono text-[12px] text-[#604838]">01</span>
                   </div>
@@ -689,18 +637,21 @@ export default function LandingPage() {
                     style={COND_STYLE}
                     className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
                   >
-                    No Laptop. 60 FPS GPU Video Compositor
+                    4K UHD &amp; 2K QHD Hardware Recording (Up to 60 FPS)
                   </h3>
                   <p className="text-[14px] leading-[1.6] text-[#a09080]">
-                    Eliminate heavy PCs, tethered phones, and capture cards. Your iPad or tablet handles 100% of the live canvas rendering, graphic overlays, and video encoding directly on device.
+                    Hardware H.264 High Profile Level 5.2 local recording at 3840×2160 or 2560×1440 while preview stays fast at 1080p60, with custom save folder picker, zero-delay A/V sync (0–600ms), Android Downloads/Share export, in-studio playback preview, and 10s Slow-Mo Replay.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <span className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] font-mono text-[11px] text-[#fbbf24]">
-                    On-Device GPU Encoding
+                    H.264 High L5.2
                   </span>
                   <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
-                    Zero Server Bandwidth
+                    0–600ms Lip-Sync
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    10s Slow-Mo Buffer
                   </span>
                 </div>
               </article>
@@ -710,7 +661,7 @@ export default function LandingPage() {
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
-                      <Tv size={18} />
+                      <MonitorSmartphone size={18} />
                     </span>
                     <span className="font-mono text-[12px] text-[#604838]">02</span>
                   </div>
@@ -718,21 +669,19 @@ export default function LandingPage() {
                     style={COND_STYLE}
                     className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
                   >
-                    Live Scoreboard &amp; Optical Sync
+                    iPhone, Android, Fold &amp; iPad Switcher
                   </h3>
                   <p className="text-[14px] leading-[1.6] text-[#a09080]">
-                    Embedded real-time controls for scores, fouls, game clock, 24s shot clock, and wall-scoreboard camera scanning — all synced straight to your stream overlay.
+                    Unified courtside broadcast console built for portrait/landscape phones, Galaxy Z Fold, and iPad Pro with Rear Court / Front Cam primary lens switching, color grading, and zero-freeze hardware VU meters.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <a
-                    href="https://scoreboard.hoopculture.ca"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] hover:border-[#e8430a] font-mono text-[11px] text-[#ff6b1a] transition-colors"
-                  >
-                    scoreboard.hoopculture.ca ↗
-                  </a>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    Rear / Front Lens Routing
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    Zero-Freeze VU
+                  </span>
                 </div>
               </article>
 
@@ -749,18 +698,18 @@ export default function LandingPage() {
                     style={COND_STYLE}
                     className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
                   >
-                    5-Dock Console &amp; Dual Preview Mode
+                    4 League Scene Packs &amp; Logo Stinger
                   </h3>
                   <p className="text-[14px] leading-[1.6] text-[#a09080]">
-                    Switch scenes, stack sponsor PNGs and tickers, mix court mics with replay audio, and cue your next scene privately in dual Preview / Program mode.
+                    Official packs for Hoop Culture, AFBL, TNBL, and 6ix Side featuring Game Starting Soon, Intermission, Front Cam Interview, and Live Game scenes connected by the Hoop Culture Logo Stinger transition.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
-                    Scenes &amp; Sources
+                  <span className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] font-mono text-[11px] text-[#fbbf24]">
+                    HC · AFBL · TNBL · 6ix
                   </span>
                   <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
-                    48kHz Audio Mixer
+                    Logo Stinger FX
                   </span>
                 </div>
               </article>
@@ -770,7 +719,7 @@ export default function LandingPage() {
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
-                      <Radio size={18} />
+                      <Users size={18} />
                     </span>
                     <span className="font-mono text-[12px] text-[#604838]">04</span>
                   </div>
@@ -778,71 +727,10 @@ export default function LandingPage() {
                     style={COND_STYLE}
                     className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
                   >
-                    Facebook Live, YouTube &amp; Custom RTMP
+                    Live Two-Way WebRTC Guest Greenroom
                   </h3>
                   <p className="text-[14px] leading-[1.6] text-[#a09080]">
-                    Discover your managed Facebook Pages, auto-provision reusable 1080p60 YouTube stream keys, or point to any custom RTMP/RTMPS endpoint — saved to your cloud operator profile.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <span className="px-2.5 py-1 rounded border border-[#10b981]/30 bg-[#10b981]/10 font-mono text-[11px] text-[#10b981]">
-                    Facebook Live
-                  </span>
-                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
-                    YouTube Live
-                  </span>
-                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
-                    Custom RTMP
-                  </span>
-                </div>
-              </article>
-
-              {/* 05 */}
-              <article className="col-span-12 lg:col-span-6 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
-                      <HardDrive size={18} />
-                    </span>
-                    <span className="font-mono text-[12px] text-[#604838]">05</span>
-                  </div>
-                  <h3
-                    style={COND_STYLE}
-                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
-                  >
-                    10s Slow-Mo Replay &amp; Local MP4 Recording
-                  </h3>
-                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
-                    Trigger instant 10-second slow-motion replays right after big dunks while saving the full broadcast with overlays directly to your tablet storage in high-bitrate MP4.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <span className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] font-mono text-[11px] text-[#fbbf24]">
-                    10s Slow-Mo Buffer
-                  </span>
-                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
-                    Zero Cloud Storage Fees
-                  </span>
-                </div>
-              </article>
-
-              {/* 06 */}
-              <article className="col-span-12 lg:col-span-6 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
-                      <Users size={18} />
-                    </span>
-                    <span className="font-mono text-[12px] text-[#604838]">06</span>
-                  </div>
-                  <h3
-                    style={COND_STYLE}
-                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
-                  >
-                    Guest Greenroom &amp; Marathon Wake Lock
-                  </h3>
-                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
-                    Bring in remote commentators or sideline reporters through the built-in Guest Greenroom link, while screen wake lock keeps your tablet awake across full tournament days.
+                    Share a 1-tap /guest link for remote commentators or halftime interviews. Guests see the live host video feed with FaceTime-style self-view PiP and mic/camera selectors while you control Full, Split, or PiP layouts and mix live audio.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -853,7 +741,73 @@ export default function LandingPage() {
                     /guest Greenroom →
                   </Link>
                   <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
-                    Always-On Display
+                    Full / Split / PiP
+                  </span>
+                </div>
+              </article>
+
+              {/* 05 */}
+              <article className="col-span-12 lg:col-span-6 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
+                      <ShieldCheck size={18} />
+                    </span>
+                    <span className="font-mono text-[12px] text-[#604838]">05</span>
+                  </div>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
+                  >
+                    Unified Login &amp; 5 Scoreboard Overlays
+                  </h3>
+                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                    One Google, Facebook, or League account connects Broadcast Studio, Scoreboard Suite, Commissioner Engine, and Media Hub — auto-pairing live clocks, fouls, and 24s shot clocks across 5 switchable broadcast overlays.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href="https://scoreboard.hoopculture.ca"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-2.5 py-1 rounded border border-[#3a2818] bg-[#080605] hover:border-[#e8430a] font-mono text-[11px] text-[#ff6b1a] transition-colors"
+                  >
+                    scoreboard.hoopculture.ca ↗
+                  </a>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    5 Live Overlays
+                  </span>
+                </div>
+              </article>
+
+              {/* 06 */}
+              <article className="col-span-12 lg:col-span-6 bg-[#120e0b] border border-[#2a1e14] hover:border-[#3a2818] rounded-lg p-6 flex flex-col justify-between gap-4 transition-colors">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="w-10 h-10 rounded-[5px] bg-[#1a1410] border border-[#3a2818] text-[#ff6b1a] inline-flex items-center justify-center">
+                      <Radio size={18} />
+                    </span>
+                    <span className="font-mono text-[12px] text-[#604838]">06</span>
+                  </div>
+                  <h3
+                    style={COND_STYLE}
+                    className="text-[22px] font-extrabold uppercase tracking-[0.6px] text-[#f2ede8] mb-2"
+                  >
+                    Facebook Live, YouTube &amp; Custom RTMP
+                  </h3>
+                  <p className="text-[14px] leading-[1.6] text-[#a09080]">
+                    Auto-discover managed Facebook Pages, provision reusable 1080p60 YouTube keys, or push Custom RTMP across 4 independent courts with always-on Screen Wake Lock.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-2.5 py-1 rounded border border-[#10b981]/30 bg-[#10b981]/10 font-mono text-[11px] text-[#10b981]">
+                    Facebook Live
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    YouTube Live
+                  </span>
+                  <span className="px-2.5 py-1 rounded border border-[#2a1e14] bg-[#080605] font-mono text-[11px] text-[#a09080]">
+                    Screen Wake Lock
                   </span>
                 </div>
               </article>
@@ -882,10 +836,10 @@ export default function LandingPage() {
                   style={COND_STYLE}
                   className="text-[24px] font-extrabold uppercase tracking-[0.5px] text-[#f2ede8] leading-[1.1]"
                 >
-                  Native RTMP Engine for Tablets &amp; Foldables
+                  Galaxy Z Fold &amp; Android Hardware Studio
                 </h3>
                 <p className="text-[14px] leading-[1.6] text-[#a09080]">
-                  Built for Samsung Fold and Android tablets needing direct on-device RTMP hardware encoding, rock-solid camera controls, and full-screen courtside stability.
+                  Optimized for Samsung Galaxy Z Fold, Android phones, and tablets with native RTMP hardware encoding, rock-solid camera controls, and direct Android Downloads saving via our native MediaStore bridge &amp; Web Share.
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <a
@@ -927,10 +881,26 @@ export default function LandingPage() {
                   style={COND_STYLE}
                   className="text-[24px] font-extrabold uppercase tracking-[0.5px] text-[#f2ede8] leading-[1.1]"
                 >
-                  Pairs With Hoop Culture Scoreboard
+                  Unified Commissioner Login
                 </h3>
                 <p className="text-[14px] leading-[1.6] text-[#a09080]">
-                  Have a second operator run points, fouls, and the 24-second shot clock from any phone or tablet — every update appears instantly inside your Broadcast Studio overlays.
+                  One sign-in connects Broadcast Studio across{' '}
+                  <a href="https://scoreboard.hoopculture.ca" target="_blank" rel="noreferrer" className="text-[#f2ede8] underline hover:text-[#fbbf24]">
+                    scoreboard.hoopculture.ca
+                  </a>
+                  ,{' '}
+                  <a href="https://engine.hoopculture.ca" target="_blank" rel="noreferrer" className="text-[#f2ede8] underline hover:text-[#fbbf24]">
+                    engine.hoopculture.ca
+                  </a>
+                  ,{' '}
+                  <a href="https://media.hoopculture.ca" target="_blank" rel="noreferrer" className="text-[#f2ede8] underline hover:text-[#fbbf24]">
+                    media.hoopculture.ca
+                  </a>
+                  , and{' '}
+                  <a href="https://hoopculture.ca" target="_blank" rel="noreferrer" className="text-[#f2ede8] underline hover:text-[#fbbf24]">
+                    hoopculture.ca
+                  </a>
+                  {' '}— keeping rosters, live clocks, fouls, and 24-second resets synced automatically.
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <a
@@ -996,7 +966,7 @@ export default function LandingPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-5 text-[12px] text-[#604838]">
             <span>© 2026 Hoop Culture™. All rights reserved.</span>
             <span>
-              1080p60 Tablet Broadcast · Multi-Court Sync ·{' '}
+              4K UHD Recording · Phone, Fold &amp; iPad · Multi-Court Sync ·{' '}
               {user ? (
                 <Link href="/studio" className="text-[#a09080] hover:text-[#f2ede8] underline">
                   Open Studio

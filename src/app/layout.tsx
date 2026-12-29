@@ -4,7 +4,7 @@ import { AuthProvider } from "@/context/AuthContext";
 
 export const metadata: Metadata = {
   title: "Hoop Culture Broadcast Studio | Official Broadcast Engine",
-  description: "Cross-platform tablet broadcasting studio for basketball gyms. Live scoreboard integration, multi-court sessions, Facebook Live streaming, and instant game recordings.",
+  description: "Courtside basketball broadcast studio for iPhone, Android, Galaxy Z Fold, and iPad. 4K UHD local recording, 4 official League Scene Packs, 5 live scoreboard overlays, two-way WebRTC Guest Greenroom, and 1080p60 Facebook/YouTube/RTMP streaming.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
