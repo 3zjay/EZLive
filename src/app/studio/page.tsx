@@ -26,15 +26,13 @@ import { ConnectedPlatformsModal } from '@/components/studio/ConnectedPlatformsM
 import { SourcePropertiesModal } from '@/components/studio/SourcePropertiesModal';
 import { GuestInviteModal } from '@/components/streamlabs/GuestInviteModal';
 import { GoLiveModal } from '@/components/studio/GoLiveModal';
-import { CamoTopBar } from '@/components/studio/CamoTopBar';
-import { CamoSceneStrip } from '@/components/studio/CamoSceneStrip';
-import { CamoInspector, CamoInspectorTab } from '@/components/studio/CamoInspector';
 import {
-  PhonePortraitBottomTabs,
-  PhoneLandscapeRightRail,
-  PhoneLandscapeFloatingHud,
-  PhoneHudRestorePill,
-} from '@/components/studio/PhoneStudioChrome';
+  CamoActionButtons,
+  CamoDockCapsule,
+  CamoSettingsPopover,
+  CamoPanelTab,
+} from '@/components/studio/CamoGlassControls';
+import { CamoInspector } from '@/components/studio/CamoInspector';
 import { useDeviceLayout } from '@/hooks/useDeviceLayout';
 import { StreamBandwidthPreset, TransitionType } from '@/types/broadcast';
 import { useAuth } from '@/context/AuthContext';
@@ -657,15 +655,18 @@ export default function StudioPage() {
   const [isCourtDropdownOpen, setIsCourtDropdownOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
-  // Unified Camo Studio layout across all 4 form factors
+  // Pixel-faithful Camo Studio Liquid Glass layout across Phones, Fold, iPad & Desktop
   const { isPhone, isPhonePortrait, isPhoneLandscape, isFoldOrPortraitTablet, isWideStudio } = useDeviceLayout();
-  const [camoActiveTab, setCamoActiveTab] = useState<CamoInspectorTab>('camera');
-  const [isCamoInspectorOpen, setIsCamoInspectorOpen] = useState(true);
-  const [isPhoneSheetOpen, setIsPhoneSheetOpen] = useState(false);
-  const [isPhoneHudHidden, setIsPhoneHudHidden] = useState(false);
-  const [dismissedRotateTip, setDismissedRotateTip] = useState(false);
+  const [activeCamoTab, setActiveCamoTab] = useState<CamoPanelTab>('camera');
+  const [isLandscapeDrawerOpen, setIsLandscapeDrawerOpen] = useState(false);
+  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [proCamOpen, setProCamOpen] = useState(false);
   const [showStageGrid, setShowStageGrid] = useState(false);
+
+  // Sync default drawer state: open on iPad M5 / Desktop, closed clean viewfinder on phone landscape
+  useEffect(() => {
+    setIsLandscapeDrawerOpen(isWideStudio);
+  }, [isWideStudio]);
 
   // Auto-open right sidebar on tablet landscape & desktop monitors (>= 1024px); keep closed on phones for full camera view
   useEffect(() => {
@@ -2258,6 +2259,7 @@ export default function StudioPage() {
   }
   const resolvedSessionUser = resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email);
   const isScoreboardConnected = scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual';
+  const isPortraitShell = isPhonePortrait || isFoldOrPortraitTablet;
 
   const handleToggleFullscreen = () => {
     if (typeof document !== 'undefined') {
@@ -2269,12 +2271,31 @@ export default function StudioPage() {
     }
   };
 
-  const renderCamoInspector = (opts?: { hideTabBar?: boolean; twoColumnCards?: boolean }) => (
+  const handleSelectCamoTab = (tab: CamoPanelTab) => {
+    if (isPortraitShell) {
+      setActiveCamoTab(tab);
+      return;
+    }
+    // Landscape / Wide: tapping the active icon toggles the floating left drawer closed (clean Screenshot 3 viewfinder!)
+    if (isLandscapeDrawerOpen && activeCamoTab === tab) {
+      setIsLandscapeDrawerOpen(false);
+    } else {
+      setActiveCamoTab(tab);
+      setIsLandscapeDrawerOpen(true);
+    }
+  };
+
+  const handleOpenScoreboardQuick = () => {
+    setActiveCamoTab('layers');
+    if (!isPortraitShell) {
+      setIsLandscapeDrawerOpen(true);
+    }
+  };
+
+  const renderCamoInspectorBody = (bottomSafePadding: boolean) => (
     <CamoInspector
-      activeTab={camoActiveTab}
-      onSelectTab={setCamoActiveTab}
-      hideTabBar={opts?.hideTabBar}
-      twoColumnCards={opts?.twoColumnCards}
+      activeTab={activeCamoTab}
+      bottomSafePadding={bottomSafePadding}
       hasCamera={hasCamera}
       isScreenSharing={isScreenSharing}
       videoDevices={videoDevices}
@@ -2293,10 +2314,14 @@ export default function StudioPage() {
       proCameraSettings={proCameraSettings}
       onUpdateProCamera={handleUpdateProCamera}
       onSelectCameraResolution={handleSelectCameraResolutionStage}
+      showGrid={showStageGrid}
+      onToggleGrid={() => setShowStageGrid((v) => !v)}
       sessionUser={resolvedSessionUser}
       scenes={scenes}
-      activeSceneId={targetEditingSceneId}
+      activeSceneId={activeSceneId}
+      editingSceneId={targetEditingSceneId}
       selectedSourceId={selectedSourceId}
+      onSelectScene={handleSelectScene}
       onAddScene={handleAddScene}
       onDuplicateScene={handleDuplicateScene}
       onDeleteScene={handleDeleteScene}
@@ -2320,11 +2345,8 @@ export default function StudioPage() {
       onChangeMicVolume={setMicVolume}
       onToggleMicMute={handleToggleMicMute}
       onTriggerInstantReplay={handleTriggerInstantReplay}
-      user={user}
-      assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
-      courtOptions={COURT_OPTIONS}
-      destinations={destinations}
       recordingState={recordingState}
+      onDownloadRecording={handleDownloadRecording}
       chatMessages={chatMessages}
       highlightedChat={highlightedChat}
       onHighlightChat={setHighlightedChat}
@@ -2333,18 +2355,11 @@ export default function StudioPage() {
       onUpdateTicker={setTickerConfig}
       activeBanner={activeBanner}
       onToggleBanner={setActiveBanner}
-      onOpenAuthModal={() => setIsAuthModalOpen(true)}
-      onSignOut={() => signOut()}
-      onUpdateAssignedCourt={updateAssignedCourt}
-      onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
-      onOpenSettings={() => setIsSettingsOpen(true)}
-      onOpenGuestInvite={() => setIsGuestInviteOpen(true)}
-      onDownloadRecording={handleDownloadRecording}
     />
   );
 
   return (
-    <div className="fixed inset-0 h-[100dvh] w-full flex flex-col bg-[#080605] overflow-hidden font-sans select-none text-[#f2ede8] z-10">
+    <div className="fixed inset-0 h-[100dvh] w-full flex flex-col bg-[#0b0a0e] overflow-hidden font-sans select-none text-white z-10">
       {/* Hidden Source Elements */}
       <video
         ref={videoRef}
@@ -2361,240 +2376,184 @@ export default function StudioPage() {
         style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
       />
 
-      {/* Unified Camo Studio Top Bar (hidden in Phone Landscape for full-height tripod viewfinder) */}
-      {!isPhoneLandscape && (
-        <CamoTopBar
-          compactPhone={isPhonePortrait}
-          isWideStudio={isWideStudio}
-          isInspectorOpen={isCamoInspectorOpen}
-          onToggleInspector={() => setIsCamoInspectorOpen((v) => !v)}
-          fps={fps}
-          activeSceneName={activeScene.name}
-          activeSceneId={activeSceneId}
+      {/* Portrait Top Floating Action Row (Exact Camo Studio Screenshot 1) */}
+      {isPortraitShell && (
+        <CamoActionButtons
+          layout="portrait-top"
           isStreaming={isStreaming}
-          relayStats={relayStats}
           isScoreboardConnected={isScoreboardConnected}
-          scoreboardSyncUser={resolvedSessionUser}
-          micMuted={micMuted}
-          audioLevel={audioLevel}
           recordingState={recordingState}
-          destinations={destinations}
-          assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
-          courtOptions={COURT_OPTIONS}
-          onUpdateAssignedCourt={updateAssignedCourt}
-          user={user}
-          onOpenAuthModal={() => setIsAuthModalOpen(true)}
-          onSignOut={() => signOut()}
-          onToggleMicMute={handleToggleMicMute}
+          relayStats={relayStats}
+          isPopoverOpen={isPopoverOpen}
+          isScoreboardActive={activeCamoTab === 'layers'}
           onToggleRecording={handleToggleRecording}
-          onDownloadRecording={handleDownloadRecording}
           onToggleStreaming={handleToggleStreaming}
-          onTriggerInstantReplay={handleTriggerInstantReplay}
-          onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
-          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenScoreboardTab={handleOpenScoreboardQuick}
+          onTogglePopover={() => setIsPopoverOpen((v) => !v)}
         />
       )}
 
-      {/* Main Studio Workspace — Stage Column is ALWAYS the first DOM child so <canvas> never unmounts on rotate / fold! */}
-      <div
-        className={`flex-1 min-h-0 flex overflow-hidden relative ${
-          isWideStudio
-            ? 'flex-row'
-            : isPhoneLandscape
-              ? 'flex-row pl-[env(safe-area-inset-left)]'
-              : 'flex-col'
-        }`}
-      >
-        {/* PERSISTENT STAGE COLUMN (First DOM child in all 4 modes; renders right of Left Inspector on Wide via CSS order-first) */}
+      {/* Main Container — Persistent Stage stays first DOM child across all 4 form factors so <canvas> never unmounts! */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+        {/* PERSISTENT 16:9 STAGE */}
         <div
-          key="persistent-stage-column"
+          key="persistent-camo-stage"
           className={
-            isPhonePortrait
-              ? 'w-full shrink-0 flex flex-col bg-[#080605]'
-              : isFoldOrPortraitTablet
-                ? 'w-full shrink-0 flex flex-col bg-[#080605]'
-                : 'flex-1 min-h-0 min-w-0 relative flex flex-col bg-[#080605] overflow-hidden'
+            isPortraitShell
+              ? isFoldOrPortraitTablet
+                ? 'w-full max-h-[42dvh] shrink-0 px-3 pt-0.5 pb-3 flex items-center justify-center overflow-hidden'
+                : 'w-full shrink-0 px-3 pt-0.5 pb-3 flex flex-col'
+              : 'flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden'
+          }
+          style={
+            isPortraitShell
+              ? isFoldOrPortraitTablet
+                ? { containerType: 'size' }
+                : undefined
+              : {
+                  paddingTop: 'calc(0.45rem + env(safe-area-inset-top))',
+                  paddingBottom: 'calc(0.45rem + env(safe-area-inset-bottom))',
+                  paddingLeft: 'calc(4.15rem + env(safe-area-inset-left))',
+                  paddingRight: 'calc(0.6rem + env(safe-area-inset-right))',
+                }
           }
         >
-          <div
-            className={
-              isPhonePortrait
-                ? 'w-full flex flex-col'
-                : isFoldOrPortraitTablet
-                  ? 'w-full max-h-[42dvh] px-2 pt-2 pb-1 flex flex-col'
-                  : isPhoneLandscape
-                    ? 'flex-1 min-h-0 w-full flex items-center justify-center bg-black relative overflow-hidden'
-                    : 'flex-1 min-h-0 w-full p-2.5 lg:p-3 flex items-center justify-center overflow-hidden'
-            }
-          >
-            <PreviewStage
-              canvasRef={canvasRef}
-              videoRef={videoRef}
-              activeScene={activeScene}
-              selectedSourceId={selectedSourceId}
-              onSelectSource={setSelectedSourceId}
-              onUpdateSourceTransform={handleUpdateSourceTransform}
-              hasCamera={hasCamera}
-              isScreenSharing={isScreenSharing}
-              cameraError={cameraError}
-              videoDevices={videoDevices}
-              selectedVideoDeviceId={selectedVideoDeviceId}
-              onSelectVideoDevice={handleSelectVideoDeviceStage}
-              onRetryCamera={handleRetryCameraStage}
-              onToggleScreenShare={handleToggleScreenShare}
-              onFlipCamera={handleFlipCamera}
-              onTriggerInstantReplay={handleTriggerInstantReplay}
-              onOpenScoreboardControl={handleOpenScoreboardControl}
-              isStreaming={isStreaming}
-              isCanvasOverlayActive={isStreaming || recordingState.isRecording}
-              cameraCapabilities={cameraCapabilities}
-              proCameraSettings={proCameraSettings}
-              onUpdateProCamera={handleUpdateProCamera}
-              onSelectCameraResolution={handleSelectCameraResolutionStage}
-              hideStageHeader
-              compactPhonePortrait={isPhonePortrait}
-              isPhoneMode={isPhone}
-              externalShowGrid={showStageGrid}
-              externalProCamOpen={isPhone ? proCamOpen : undefined}
-              onExternalProCamToggle={isPhone ? setProCamOpen : undefined}
-            />
-          </div>
-
-          {/* Phone Portrait dismissible rotate tip */}
-          {isPhonePortrait && !dismissedRotateTip && hasCamera && (
-            <div className="px-2.5 py-1 bg-amber-950/70 border-b border-amber-700/40 flex items-center justify-between gap-2 text-[10px] text-amber-200 font-semibold">
-              <span>Rotate sideways for full-court 16:9 viewfinder</span>
-              <button
-                type="button"
-                onClick={() => setDismissedRotateTip(true)}
-                className="px-1.5 text-amber-300 hover:text-white font-bold"
-                aria-label="Dismiss rotation tip"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {/* Camo Visual 16:9 Scene Cards Strip (Wide, Fold/Portrait Tablet & Phone Portrait) */}
-          {!isPhoneLandscape && (
-            <div className="shrink-0 border-t border-white/10 bg-[#0d0b0a]">
-              <CamoSceneStrip
-                scenes={scenes}
-                activeSceneId={activeSceneId}
-                onSelectScene={handleSelectScene}
-                onAddScene={handleAddScene}
-                compact={isPhonePortrait}
-                showGrid={showStageGrid}
-                onToggleGrid={() => setShowStageGrid((v) => !v)}
-                onToggleFullscreen={handleToggleFullscreen}
-                onTriggerInstantReplay={handleTriggerInstantReplay}
-              />
-            </div>
-          )}
-
-          {/* Phone Landscape Floating Minimal HUD */}
-          {isPhoneLandscape && !isPhoneHudHidden && (
-            <PhoneLandscapeFloatingHud
-              fps={fps}
-              isStreaming={isStreaming}
-              isScoreboardConnected={isScoreboardConnected}
-              activeSceneName={activeScene.name}
-              scenes={scenes}
-              activeSceneId={activeSceneId}
-              onSelectScene={handleSelectScene}
-              onOpenSettings={() => setIsSettingsOpen(true)}
-              onHideHud={() => setIsPhoneHudHidden(true)}
-            />
-          )}
+          <PreviewStage
+            canvasRef={canvasRef}
+            videoRef={videoRef}
+            activeScene={activeScene}
+            selectedSourceId={selectedSourceId}
+            onSelectSource={setSelectedSourceId}
+            onUpdateSourceTransform={handleUpdateSourceTransform}
+            hasCamera={hasCamera}
+            isScreenSharing={isScreenSharing}
+            cameraError={cameraError}
+            videoDevices={videoDevices}
+            selectedVideoDeviceId={selectedVideoDeviceId}
+            onSelectVideoDevice={handleSelectVideoDeviceStage}
+            onRetryCamera={handleRetryCameraStage}
+            onToggleScreenShare={handleToggleScreenShare}
+            onFlipCamera={handleFlipCamera}
+            onTriggerInstantReplay={handleTriggerInstantReplay}
+            onOpenScoreboardControl={handleOpenScoreboardQuick}
+            isStreaming={isStreaming}
+            isCanvasOverlayActive={isStreaming || recordingState.isRecording}
+            cameraCapabilities={cameraCapabilities}
+            proCameraSettings={proCameraSettings}
+            onUpdateProCamera={handleUpdateProCamera}
+            onSelectCameraResolution={handleSelectCameraResolutionStage}
+            hideStageHeader
+            compactPhonePortrait={isPhonePortrait}
+            isPhoneMode={isPhone}
+            externalShowGrid={showStageGrid}
+            externalProCamOpen={isPhone ? proCamOpen : undefined}
+            onExternalProCamToggle={isPhone ? setProCamOpen : undefined}
+          />
         </div>
 
-        {/* WIDE STUDIO (iPad Landscape, Tablet Landscape, Desktop): Classic Camo LEFT Inspector Rail via CSS order-first */}
-        {isWideStudio && isCamoInspectorOpen && (
-          <aside className="order-first w-[328px] xl:w-[356px] shrink-0 h-full border-r border-white/10 flex flex-col overflow-hidden bg-[#100e0d]">
-            {renderCamoInspector()}
-          </aside>
-        )}
-
-        {/* FOLD / PORTRAIT TABLET: Lower 2-Column Camo Inspector Deck */}
-        {isFoldOrPortraitTablet && (
-          <div className="flex-1 min-h-0 flex flex-col border-t border-white/10 overflow-hidden bg-[#100e0d]">
-            {renderCamoInspector({ twoColumnCards: true })}
-          </div>
-        )}
-
-        {/* PHONE PORTRAIT: Docked Lower Camo Inspector (Tab Bar lives at bottom) */}
-        {isPhonePortrait && (
-          <div className="flex-1 min-h-0 flex flex-col border-t border-white/10 overflow-hidden bg-[#100e0d]">
-            {renderCamoInspector({ hideTabBar: true })}
-          </div>
-        )}
-
-        {/* PHONE LANDSCAPE: Safe-Area-Additive Right Thumb Rail */}
-        {isPhoneLandscape && !isPhoneHudHidden && (
-          <PhoneLandscapeRightRail
-            hasCamera={hasCamera}
-            isStreaming={isStreaming}
-            micMuted={micMuted}
-            zoom={proCameraSettings.zoom}
-            proCamOpen={proCamOpen}
-            recordingState={recordingState}
-            isSheetOpen={isPhoneSheetOpen}
-            onToggleStreaming={handleToggleStreaming}
-            onToggleRecording={handleToggleRecording}
-            onCycleZoom={handleCycleZoom}
-            onToggleProCam={() => {
-              setCamoActiveTab('camera');
-              setIsPhoneSheetOpen(true);
-            }}
-            onFlipCamera={handleFlipCamera}
-            onToggleMicMute={handleToggleMicMute}
-            onTriggerInstantReplay={handleTriggerInstantReplay}
-            onToggleSheet={() => setIsPhoneSheetOpen((v) => !v)}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-          />
-        )}
-
-        {/* PHONE LANDSCAPE: Slide-Over Camo Inspector Sheet */}
-        {isPhoneLandscape && isPhoneSheetOpen && (
-          <div className="fixed inset-0 z-50 flex justify-end">
-            <div className="flex-1 bg-black/50" onClick={() => setIsPhoneSheetOpen(false)} />
-            <div className="w-[372px] max-w-[86vw] h-full bg-[#100e0d] border-l border-white/15 shadow-2xl flex flex-col pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
-              <div className="px-3 py-1.5 bg-[#0d0b0a] border-b border-white/10 flex items-center justify-between shrink-0">
-                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-300">
-                  Camo Studio Inspector
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsPhoneSheetOpen(false)}
-                  className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white flex items-center justify-center"
-                  aria-label="Close Inspector"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                {renderCamoInspector()}
-              </div>
+        {/* PORTRAIT: Rounded-top Camo Sheet with sleek grabber pill (Exact Screenshot 1) */}
+        {isPortraitShell && (
+          <div className="flex-1 min-h-0 flex flex-col bg-[#131218] rounded-t-[28px] border-t border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] overflow-hidden">
+            <div className="shrink-0 pt-2.5 pb-1 flex justify-center">
+              <div className="w-10 h-1 rounded-full bg-white/20" />
+            </div>
+            <div className="flex-1 min-h-0 overflow-hidden">
+              {renderCamoInspectorBody(true)}
             </div>
           </div>
         )}
       </div>
 
-      {/* Phone Landscape Clean Viewfinder Floating Restore Pill */}
-      {isPhoneLandscape && isPhoneHudHidden && (
-        <PhoneHudRestorePill
-          isStreaming={isStreaming}
-          onShowHud={() => setIsPhoneHudHidden(false)}
+      {/* PORTRAIT: Floating Bottom Liquid Glass 4-Icon Capsule + Scenes Circle (Exact Screenshot 1) */}
+      {isPortraitShell && (
+        <CamoDockCapsule
+          orientation="horizontal"
+          activeTab={activeCamoTab}
+          onSelectTab={handleSelectCamoTab}
         />
       )}
 
-      {/* Phone Portrait Fixed Bottom Tab Bar */}
-      {isPhonePortrait && (
-        <PhonePortraitBottomTabs
-          activeTab={camoActiveTab}
-          onSelectTab={setCamoActiveTab}
+      {/* LANDSCAPE & WIDE: Floating Left Vertical Liquid Glass Capsule (Exact Screenshots 2 & 3) */}
+      {!isPortraitShell && (
+        <CamoDockCapsule
+          orientation="vertical"
+          activeTab={isLandscapeDrawerOpen ? activeCamoTab : null}
+          onSelectTab={handleSelectCamoTab}
         />
       )}
+
+      {/* LANDSCAPE & WIDE: Floating Left Camo Card Drawer + Right-Edge Grabber Handle (Exact Screenshot 2) */}
+      {!isPortraitShell && isLandscapeDrawerOpen && (
+        <div
+          className="fixed z-40 flex items-center gap-1.5"
+          style={{
+            left: 'calc(4.35rem + env(safe-area-inset-left))',
+            top: 'calc(0.65rem + env(safe-area-inset-top))',
+            bottom: 'calc(0.65rem + env(safe-area-inset-bottom))',
+            width: isPhoneLandscape ? 'min(320px, calc(100vw - 6rem))' : '336px',
+          }}
+        >
+          <div className="flex-1 h-full rounded-[22px] bg-[#131218]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col">
+            {renderCamoInspectorBody(false)}
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsLandscapeDrawerOpen(false)}
+            className="w-2.5 h-16 flex items-center justify-center shrink-0 group cursor-pointer"
+            title="Collapse Inspector"
+            aria-label="Collapse Inspector"
+          >
+            <span className="w-1 h-12 rounded-full bg-white/30 group-hover:bg-white/70 transition block" />
+          </button>
+        </div>
+      )}
+
+      {/* LANDSCAPE & WIDE: Top-Right Floating Liquid Glass Action Buttons (Exact Screenshot 3) */}
+      {!isPortraitShell && (
+        <CamoActionButtons
+          layout="landscape-float"
+          isStreaming={isStreaming}
+          isScoreboardConnected={isScoreboardConnected}
+          recordingState={recordingState}
+          relayStats={relayStats}
+          isPopoverOpen={isPopoverOpen}
+          isScoreboardActive={isLandscapeDrawerOpen && activeCamoTab === 'layers'}
+          onToggleRecording={handleToggleRecording}
+          onToggleStreaming={handleToggleStreaming}
+          onOpenScoreboardTab={handleOpenScoreboardQuick}
+          onTogglePopover={() => setIsPopoverOpen((v) => !v)}
+        />
+      )}
+
+      {/* SHARED: Frosted Glass Popover Menu (Exact Screenshot 2) */}
+      <CamoSettingsPopover
+        isOpen={isPopoverOpen}
+        onClose={() => setIsPopoverOpen(false)}
+        user={user}
+        assignedCourt={profile?.assignedCourt || 'Court 1 — Championship Hardwood'}
+        courtOptions={COURT_OPTIONS}
+        isScoreboardConnected={isScoreboardConnected}
+        scoreboardSyncUser={resolvedSessionUser}
+        destinations={destinations}
+        recordingState={recordingState}
+        onToggleFullscreen={handleToggleFullscreen}
+        onOpenScenesGallery={() => {
+          setActiveCamoTab('scenes');
+          if (!isPortraitShell) setIsLandscapeDrawerOpen(true);
+        }}
+        onOpenBrandPanel={() => {
+          setActiveCamoTab('adjust');
+          if (!isPortraitShell) setIsLandscapeDrawerOpen(true);
+        }}
+        onTriggerInstantReplay={handleTriggerInstantReplay}
+        onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
+        onUpdateAssignedCourt={updateAssignedCourt}
+        onOpenGuestInvite={() => setIsGuestInviteOpen(true)}
+        onDownloadRecording={handleDownloadRecording}
+        onOpenSettingsModal={() => setIsSettingsOpen(true)}
+        onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        onSignOut={() => signOut()}
+      />
 
       {/* Guest Invite Modal */}
       <GuestInviteModal isOpen={isGuestInviteOpen} onClose={() => setIsGuestInviteOpen(false)} />

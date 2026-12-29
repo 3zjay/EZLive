@@ -462,10 +462,10 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
       {/* 16:9 Stage Viewport Container — Exact 16:9 via container query on iOS Safari landscape, iPad & Desktop */}
       <div
         ref={stageBoxRef}
-        className={`relative flex items-center justify-center bg-slate-950 touch-none overflow-hidden ${
+        className={`relative flex items-center justify-center bg-slate-950 touch-none overflow-hidden rounded-2xl border border-white/10 shadow-[0_20px_56px_rgba(0,0,0,0.65)] ${
           compactPhonePortrait
-            ? 'aspect-video w-full rounded-none border-b border-white/10'
-            : 'w-[min(100cqw,calc(100cqh*16/9))] h-[min(100cqh,calc(100cqw*9/16))] rounded-xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.75)]'
+            ? 'aspect-video w-full'
+            : 'w-[min(100cqw,calc(100cqh*16/9))] h-[min(100cqh,calc(100cqw*9/16))]'
         }`}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
