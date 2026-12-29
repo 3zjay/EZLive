@@ -33,6 +33,11 @@ import {
   CamoPanelTab,
 } from '@/components/studio/CamoGlassControls';
 import { CamoInspector } from '@/components/studio/CamoInspector';
+import {
+  CamoTabletSidebarHeader,
+  CamoTabletTopToolbar,
+  CamoCollapsibleScenesDrawer,
+} from '@/components/studio/CamoFoldTabletShell';
 import { useDeviceLayout } from '@/hooks/useDeviceLayout';
 import { StreamBandwidthPreset, TransitionType } from '@/types/broadcast';
 import { useAuth } from '@/context/AuthContext';
@@ -658,7 +663,10 @@ export default function StudioPage() {
   // Pixel-faithful Camo Studio Liquid Glass layout across Phones, Fold, iPad & Desktop
   const { isPhone, isPhonePortrait, isPhoneLandscape, isFoldOrPortraitTablet, isWideStudio } = useDeviceLayout();
   const [activeCamoTab, setActiveCamoTab] = useState<CamoPanelTab>('camera');
+  const [layersSubMode, setLayersSubMode] = useState<'layers' | 'scoreboard'>('layers');
   const [isLandscapeDrawerOpen, setIsLandscapeDrawerOpen] = useState(false);
+  const [isTabletSidebarOpen, setIsTabletSidebarOpen] = useState(true);
+  const [isScenesDrawerOpen, setIsScenesDrawerOpen] = useState(false);
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [proCamOpen, setProCamOpen] = useState(false);
   const [showStageGrid, setShowStageGrid] = useState(false);
@@ -667,6 +675,14 @@ export default function StudioPage() {
   useEffect(() => {
     setIsLandscapeDrawerOpen(isWideStudio);
   }, [isWideStudio]);
+
+  // If transitioning from phone Scenes tab to Fold/Tablet 2-pane shell, show Camera tab in sidebar
+  useEffect(() => {
+    if (!isPhone && activeCamoTab === 'scenes') {
+      setActiveCamoTab('camera');
+      setIsScenesDrawerOpen(true);
+    }
+  }, [isPhone, activeCamoTab]);
 
   // Auto-open right sidebar on tablet landscape & desktop monitors (>= 1024px); keep closed on phones for full camera view
   useEffect(() => {
@@ -2259,7 +2275,6 @@ export default function StudioPage() {
   }
   const resolvedSessionUser = resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email);
   const isScoreboardConnected = scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual';
-  const isPortraitShell = isPhonePortrait || isFoldOrPortraitTablet;
 
   const handleToggleFullscreen = () => {
     if (typeof document !== 'undefined') {
@@ -2272,11 +2287,19 @@ export default function StudioPage() {
   };
 
   const handleSelectCamoTab = (tab: CamoPanelTab) => {
-    if (isPortraitShell) {
+    if (tab === 'layers') {
+      setLayersSubMode('layers');
+    }
+    if (!isPhone) {
+      setActiveCamoTab(tab);
+      setIsTabletSidebarOpen(true);
+      return;
+    }
+    if (isPhonePortrait) {
       setActiveCamoTab(tab);
       return;
     }
-    // Landscape / Wide: tapping the active icon toggles the floating left drawer closed (clean Screenshot 3 viewfinder!)
+    // Phone Landscape: tapping the active icon toggles the floating left drawer closed (clean viewfinder)
     if (isLandscapeDrawerOpen && activeCamoTab === tab) {
       setIsLandscapeDrawerOpen(false);
     } else {
@@ -2286,16 +2309,28 @@ export default function StudioPage() {
   };
 
   const handleOpenScoreboardQuick = () => {
+    setLayersSubMode('scoreboard');
     setActiveCamoTab('layers');
-    if (!isPortraitShell) {
+    if (!isPhone) {
+      setIsTabletSidebarOpen(true);
+    } else if (isPhoneLandscape) {
       setIsLandscapeDrawerOpen(true);
     }
+  };
+
+  const handleCycleResolution = () => {
+    const order: Array<'720p30' | '1080p30' | '1080p60'> = ['720p30', '1080p30', '1080p60'];
+    const idx = order.indexOf(proCameraSettings.resolutionPreset);
+    const next = order[(idx + 1) % order.length];
+    handleSelectCameraResolutionStage(next);
   };
 
   const renderCamoInspectorBody = (bottomSafePadding: boolean) => (
     <CamoInspector
       activeTab={activeCamoTab}
       bottomSafePadding={bottomSafePadding}
+      layersSubMode={layersSubMode}
+      onLayersSubModeChange={setLayersSubMode}
       hasCamera={hasCamera}
       isScreenSharing={isScreenSharing}
       videoDevices={videoDevices}
@@ -2376,8 +2411,8 @@ export default function StudioPage() {
         style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
       />
 
-      {/* Portrait Top Floating Action Row (Exact Camo Studio Screenshot 1) */}
-      {isPortraitShell && (
+      {/* Phone Portrait Top Floating Action Row (Exact Phone Camo Studio Screenshot 1) */}
+      {isPhonePortrait && (
         <CamoActionButtons
           layout="portrait-top"
           isStreaming={isStreaming}
@@ -2385,7 +2420,7 @@ export default function StudioPage() {
           recordingState={recordingState}
           relayStats={relayStats}
           isPopoverOpen={isPopoverOpen}
-          isScoreboardActive={activeCamoTab === 'layers'}
+          isScoreboardActive={activeCamoTab === 'layers' && layersSubMode === 'scoreboard'}
           onToggleRecording={handleToggleRecording}
           onToggleStreaming={handleToggleStreaming}
           onOpenScoreboardTab={handleOpenScoreboardQuick}
@@ -2393,79 +2428,140 @@ export default function StudioPage() {
         />
       )}
 
-      {/* Main Container — Persistent Stage stays first DOM child across all 4 form factors so <canvas> never unmounts! */}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-        {/* PERSISTENT 16:9 STAGE */}
-        <div
-          key="persistent-camo-stage"
-          className={
-            isPortraitShell
-              ? isFoldOrPortraitTablet
-                ? 'w-full max-h-[42dvh] shrink-0 px-3 pt-0.5 pb-3 flex items-center justify-center overflow-hidden'
-                : 'w-full shrink-0 px-3 pt-0.5 pb-3 flex flex-col'
-              : 'flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden'
-          }
-          style={
-            isPortraitShell
-              ? isFoldOrPortraitTablet
-                ? { containerType: 'size' }
-                : undefined
-              : {
-                  paddingTop: 'calc(0.45rem + env(safe-area-inset-top))',
-                  paddingBottom: 'calc(0.45rem + env(safe-area-inset-bottom))',
-                  paddingLeft: 'calc(4.15rem + env(safe-area-inset-left))',
-                  paddingRight: 'calc(0.6rem + env(safe-area-inset-right))',
-                }
-          }
-        >
-          <PreviewStage
-            canvasRef={canvasRef}
-            videoRef={videoRef}
-            activeScene={activeScene}
-            selectedSourceId={selectedSourceId}
-            onSelectSource={setSelectedSourceId}
-            onUpdateSourceTransform={handleUpdateSourceTransform}
-            hasCamera={hasCamera}
-            isScreenSharing={isScreenSharing}
-            cameraError={cameraError}
-            videoDevices={videoDevices}
-            selectedVideoDeviceId={selectedVideoDeviceId}
-            onSelectVideoDevice={handleSelectVideoDeviceStage}
-            onRetryCamera={handleRetryCameraStage}
-            onToggleScreenShare={handleToggleScreenShare}
-            onFlipCamera={handleFlipCamera}
-            onTriggerInstantReplay={handleTriggerInstantReplay}
-            onOpenScoreboardControl={handleOpenScoreboardQuick}
-            isStreaming={isStreaming}
-            isCanvasOverlayActive={isStreaming || recordingState.isRecording}
-            cameraCapabilities={cameraCapabilities}
-            proCameraSettings={proCameraSettings}
-            onUpdateProCamera={handleUpdateProCamera}
-            onSelectCameraResolution={handleSelectCameraResolutionStage}
-            hideStageHeader
-            compactPhonePortrait={isPhonePortrait}
-            isPhoneMode={isPhone}
-            externalShowGrid={showStageGrid}
-            externalProCamOpen={isPhone ? proCamOpen : undefined}
-            onExternalProCamToggle={isPhone ? setProCamOpen : undefined}
-          />
+      {/* Main Container — Persistent stageWorkspace stays FIRST DOM child across all form factors so <canvas> never unmounts! */}
+      <div className={`flex-1 min-h-0 flex overflow-hidden relative ${!isPhone ? 'flex-row' : 'flex-col'}`}>
+        {/* WORKSPACE COLUMN (right side on Fold/Tablet via order-first on left sidebar; full area on Phones) */}
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
+          {/* FOLD & TABLET TOP TOOLBAR (Exact Fold Screenshots 1–4) */}
+          {!isPhone && (
+            <CamoTabletTopToolbar
+              isSidebarOpen={isTabletSidebarOpen}
+              onExpandSidebar={() => setIsTabletSidebarOpen(true)}
+              isScoreboardActive={isTabletSidebarOpen && activeCamoTab === 'layers' && layersSubMode === 'scoreboard'}
+              onOpenScoreboard={handleOpenScoreboardQuick}
+              onTriggerInstantReplay={handleTriggerInstantReplay}
+              isStreaming={isStreaming}
+              recordingState={recordingState}
+              relayStats={relayStats}
+              onToggleRecording={handleToggleRecording}
+              onToggleStreaming={handleToggleStreaming}
+              resolutionPreset={proCameraSettings.resolutionPreset}
+              onCycleResolution={handleCycleResolution}
+              isScoreboardConnected={isScoreboardConnected}
+              onOpenPlatforms={() => setIsPlatformsModalOpen(true)}
+              isPopoverOpen={isPopoverOpen}
+              onTogglePopover={() => setIsPopoverOpen((v) => !v)}
+            />
+          )}
+
+          {/* PERSISTENT 16:9 STAGE */}
+          <div
+            key="persistent-camo-stage"
+            className={
+              isPhonePortrait
+                ? 'w-full shrink-0 px-3 pt-0.5 pb-3 flex flex-col'
+                : 'flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden'
+            }
+            style={
+              isPhonePortrait
+                ? undefined
+                : isPhoneLandscape
+                  ? {
+                      paddingTop: 'calc(0.45rem + env(safe-area-inset-top))',
+                      paddingBottom: 'calc(0.45rem + env(safe-area-inset-bottom))',
+                      paddingLeft: 'calc(4.15rem + env(safe-area-inset-left))',
+                      paddingRight: 'calc(0.6rem + env(safe-area-inset-right))',
+                    }
+                  : {
+                      paddingTop: '0.75rem',
+                      paddingBottom: '0.75rem',
+                      paddingLeft: isFoldOrPortraitTablet ? '0.85rem' : '1.25rem',
+                      paddingRight: 'calc(0.85rem + env(safe-area-inset-right))',
+                      containerType: 'size',
+                    }
+            }
+          >
+            <PreviewStage
+              canvasRef={canvasRef}
+              videoRef={videoRef}
+              activeScene={activeScene}
+              selectedSourceId={selectedSourceId}
+              onSelectSource={setSelectedSourceId}
+              onUpdateSourceTransform={handleUpdateSourceTransform}
+              hasCamera={hasCamera}
+              isScreenSharing={isScreenSharing}
+              cameraError={cameraError}
+              videoDevices={videoDevices}
+              selectedVideoDeviceId={selectedVideoDeviceId}
+              onSelectVideoDevice={handleSelectVideoDeviceStage}
+              onRetryCamera={handleRetryCameraStage}
+              onToggleScreenShare={handleToggleScreenShare}
+              onFlipCamera={handleFlipCamera}
+              onTriggerInstantReplay={handleTriggerInstantReplay}
+              onOpenScoreboardControl={handleOpenScoreboardQuick}
+              isStreaming={isStreaming}
+              isCanvasOverlayActive={isStreaming || recordingState.isRecording}
+              cameraCapabilities={cameraCapabilities}
+              proCameraSettings={proCameraSettings}
+              onUpdateProCamera={handleUpdateProCamera}
+              onSelectCameraResolution={handleSelectCameraResolutionStage}
+              hideStageHeader
+              compactPhonePortrait={isPhonePortrait}
+              isPhoneMode={isPhone}
+              externalShowGrid={showStageGrid}
+              externalProCamOpen={isPhone ? proCamOpen : undefined}
+              onExternalProCamToggle={isPhone ? setProCamOpen : undefined}
+            />
+          </div>
+
+          {/* FOLD & TABLET: Collapsible Bottom Scenes Bar + Expanding Visual Cards Grid (Exact Fold Screenshots 1–5) */}
+          {!isPhone && (
+            <CamoCollapsibleScenesDrawer
+              scenes={scenes}
+              activeSceneId={activeSceneId}
+              isOpen={isScenesDrawerOpen}
+              onToggleOpen={() => setIsScenesDrawerOpen((v) => !v)}
+              onSelectScene={handleSelectScene}
+              onAddScene={handleAddScene}
+            />
+          )}
+
+          {/* PHONE PORTRAIT: Rounded-top Camo Sheet with sleek grabber pill */}
+          {isPhonePortrait && (
+            <div className="flex-1 min-h-0 flex flex-col bg-[#131218] rounded-t-[28px] border-t border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] overflow-hidden">
+              <div className="shrink-0 pt-2.5 pb-1 flex justify-center">
+                <div className="w-10 h-1 rounded-full bg-white/20" />
+              </div>
+              <div className="flex-1 min-h-0 overflow-hidden">
+                {renderCamoInspectorBody(true)}
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* PORTRAIT: Rounded-top Camo Sheet with sleek grabber pill (Exact Screenshot 1) */}
-        {isPortraitShell && (
-          <div className="flex-1 min-h-0 flex flex-col bg-[#131218] rounded-t-[28px] border-t border-white/10 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] overflow-hidden">
-            <div className="shrink-0 pt-2.5 pb-1 flex justify-center">
-              <div className="w-10 h-1 rounded-full bg-white/20" />
-            </div>
+        {/* FOLD & TABLET: Fixed Left Collapsible 2-Pane Sidebar (CSS order-first keeps stageWorkspace first in DOM!) */}
+        {!isPhone && isTabletSidebarOpen && (
+          <aside
+            className="order-first shrink-0 h-full w-[260px] md:w-[276px] lg:w-[336px] bg-[#131218] border-r border-white/[0.08] flex flex-col overflow-hidden z-20"
+            style={{
+              paddingLeft: 'env(safe-area-inset-left)',
+              paddingBottom: 'env(safe-area-inset-bottom)',
+            }}
+          >
+            <CamoTabletSidebarHeader
+              activeTab={activeCamoTab}
+              onSelectTab={(tab) => handleSelectCamoTab(tab)}
+              onCollapse={() => setIsTabletSidebarOpen(false)}
+            />
             <div className="flex-1 min-h-0 overflow-hidden">
-              {renderCamoInspectorBody(true)}
+              {renderCamoInspectorBody(false)}
             </div>
-          </div>
+          </aside>
         )}
       </div>
 
-      {/* PORTRAIT: Floating Bottom Liquid Glass 4-Icon Capsule + Scenes Circle (Exact Screenshot 1) */}
-      {isPortraitShell && (
+      {/* PHONE PORTRAIT: Floating Bottom Liquid Glass 4-Icon Capsule + Scenes Circle */}
+      {isPhonePortrait && (
         <CamoDockCapsule
           orientation="horizontal"
           activeTab={activeCamoTab}
@@ -2473,8 +2569,8 @@ export default function StudioPage() {
         />
       )}
 
-      {/* LANDSCAPE & WIDE: Floating Left Vertical Liquid Glass Capsule (Exact Screenshots 2 & 3) */}
-      {!isPortraitShell && (
+      {/* PHONE LANDSCAPE: Floating Left Vertical Liquid Glass Capsule */}
+      {isPhoneLandscape && (
         <CamoDockCapsule
           orientation="vertical"
           activeTab={isLandscapeDrawerOpen ? activeCamoTab : null}
@@ -2482,15 +2578,15 @@ export default function StudioPage() {
         />
       )}
 
-      {/* LANDSCAPE & WIDE: Floating Left Camo Card Drawer + Right-Edge Grabber Handle (Exact Screenshot 2) */}
-      {!isPortraitShell && isLandscapeDrawerOpen && (
+      {/* PHONE LANDSCAPE: Floating Left Camo Card Drawer + Right-Edge Grabber Handle */}
+      {isPhoneLandscape && isLandscapeDrawerOpen && (
         <div
           className="fixed z-40 flex items-center gap-1.5"
           style={{
             left: 'calc(4.35rem + env(safe-area-inset-left))',
             top: 'calc(0.65rem + env(safe-area-inset-top))',
             bottom: 'calc(0.65rem + env(safe-area-inset-bottom))',
-            width: isPhoneLandscape ? 'min(320px, calc(100vw - 6rem))' : '336px',
+            width: 'min(320px, calc(100vw - 6rem))',
           }}
         >
           <div className="flex-1 h-full rounded-[22px] bg-[#131218]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.7)] overflow-hidden flex flex-col">
@@ -2508,8 +2604,8 @@ export default function StudioPage() {
         </div>
       )}
 
-      {/* LANDSCAPE & WIDE: Top-Right Floating Liquid Glass Action Buttons (Exact Screenshot 3) */}
-      {!isPortraitShell && (
+      {/* PHONE LANDSCAPE: Top-Right Floating Liquid Glass Action Buttons */}
+      {isPhoneLandscape && (
         <CamoActionButtons
           layout="landscape-float"
           isStreaming={isStreaming}
@@ -2517,7 +2613,7 @@ export default function StudioPage() {
           recordingState={recordingState}
           relayStats={relayStats}
           isPopoverOpen={isPopoverOpen}
-          isScoreboardActive={isLandscapeDrawerOpen && activeCamoTab === 'layers'}
+          isScoreboardActive={isLandscapeDrawerOpen && activeCamoTab === 'layers' && layersSubMode === 'scoreboard'}
           onToggleRecording={handleToggleRecording}
           onToggleStreaming={handleToggleStreaming}
           onOpenScoreboardTab={handleOpenScoreboardQuick}
@@ -2525,7 +2621,7 @@ export default function StudioPage() {
         />
       )}
 
-      {/* SHARED: Frosted Glass Popover Menu (Exact Screenshot 2) */}
+      {/* SHARED: Frosted Glass Popover Menu (Exact Phone & Fold Screenshot 4) */}
       <CamoSettingsPopover
         isOpen={isPopoverOpen}
         onClose={() => setIsPopoverOpen(false)}
@@ -2538,12 +2634,17 @@ export default function StudioPage() {
         recordingState={recordingState}
         onToggleFullscreen={handleToggleFullscreen}
         onOpenScenesGallery={() => {
-          setActiveCamoTab('scenes');
-          if (!isPortraitShell) setIsLandscapeDrawerOpen(true);
+          if (!isPhone) {
+            setIsScenesDrawerOpen(true);
+          } else {
+            setActiveCamoTab('scenes');
+            if (isPhoneLandscape) setIsLandscapeDrawerOpen(true);
+          }
         }}
         onOpenBrandPanel={() => {
           setActiveCamoTab('adjust');
-          if (!isPortraitShell) setIsLandscapeDrawerOpen(true);
+          if (!isPhone) setIsTabletSidebarOpen(true);
+          else if (isPhoneLandscape) setIsLandscapeDrawerOpen(true);
         }}
         onTriggerInstantReplay={handleTriggerInstantReplay}
         onOpenPlatforms={() => setIsPlatformsModalOpen(true)}

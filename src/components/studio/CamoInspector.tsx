@@ -28,6 +28,10 @@ import {
   Camera,
   Tv,
   Check,
+  Volume2,
+  VolumeX,
+  MoreVertical,
+  Info,
 } from 'lucide-react';
 import { Scene, SourceType, TransitionType } from '@/types/broadcast';
 import {
@@ -53,7 +57,7 @@ function normalizeBrandLogoUrl(url?: string): string {
   return raw;
 }
 
-function getShortSceneLabel(name: string, id: string): string {
+export function getShortSceneLabel(name: string, id: string): string {
   if (name.includes('Stadium') || name.includes('Scripps') || id.includes('scripps')) return 'Stadium Pill';
   if (name.includes('Scorebug 2') || id.includes('nba2')) return 'Scorebug 2';
   if (name.includes('Lower Third')) return 'Lower Third';
@@ -64,7 +68,7 @@ function getShortSceneLabel(name: string, id: string): string {
   return name;
 }
 
-function getSceneVariant(name: string, id: string): 'scripps' | 'nba2' | 'fullscreen' | 'nbc' | 'classic' | 'court' | 'custom' {
+export function getSceneVariant(name: string, id: string): 'scripps' | 'nba2' | 'fullscreen' | 'nbc' | 'classic' | 'court' | 'custom' {
   const hay = `${name} ${id}`.toLowerCase();
   if (hay.includes('scripps') || hay.includes('stadium') || hay.includes('pill')) return 'scripps';
   if (hay.includes('nba2') || hay.includes('scorebug 2') || hay.includes('nbaoverlay2')) return 'nba2';
@@ -104,7 +108,7 @@ const SOURCE_TYPES: { type: SourceType; label: string; icon: React.ReactNode }[]
   { type: 'color_solid', label: 'Color Plate', icon: <Square size={13} className="text-slate-300" /> },
 ];
 
-const ScenePreviewGlyph: React.FC<{ variant: ReturnType<typeof getSceneVariant>; count: number }> = ({
+export const ScenePreviewGlyph: React.FC<{ variant: ReturnType<typeof getSceneVariant>; count: number }> = ({
   variant,
   count,
 }) => (
@@ -164,9 +168,95 @@ const ScenePreviewGlyph: React.FC<{ variant: ReturnType<typeof getSceneVariant>;
   </div>
 );
 
+interface CamoAudioMeterSliderProps {
+  value: number;
+  max?: number;
+  level: number;
+  muted: boolean;
+  onChange: (next: number) => void;
+  ariaLabel: string;
+}
+
+const CamoAudioMeterSlider: React.FC<CamoAudioMeterSliderProps> = ({
+  value,
+  max = 150,
+  level,
+  muted,
+  onChange,
+  ariaLabel,
+}) => {
+  const thumbPct = Math.min(100, Math.max(0, (value / max) * 100));
+  const scaledLevel = muted ? 0 : Math.min(100, Math.round((level * Math.max(0.25, value / 100))));
+  const barL = muted ? 0 : Math.min(100, Math.max(scaledLevel > 0 ? 12 : 4, scaledLevel));
+  const barR = muted ? 0 : Math.min(100, Math.max(scaledLevel > 0 ? 10 : 3, Math.round(scaledLevel * 0.88)));
+
+  return (
+    <div className="relative h-8 w-full flex items-center select-none">
+      {/* Dark rounded meter track */}
+      <div className="w-full h-7 rounded-lg bg-[#14131a] border border-white/[0.06] px-2 flex flex-col justify-center gap-[3px] overflow-hidden">
+        {/* Stereo L VU bar */}
+        <div className="w-full h-[3.5px] rounded-full bg-white/[0.07] overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-100 ${
+              muted
+                ? 'bg-slate-600'
+                : barL > 86
+                  ? 'bg-gradient-to-r from-emerald-500 via-lime-400 to-rose-500'
+                  : barL > 68
+                    ? 'bg-gradient-to-r from-emerald-500 to-amber-400'
+                    : 'bg-gradient-to-r from-emerald-500 to-lime-400'
+            }`}
+            style={{ width: `${barL}%` }}
+          />
+        </div>
+        {/* Stereo R VU bar */}
+        <div className="w-full h-[3.5px] rounded-full bg-white/[0.07] overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-100 ${
+              muted
+                ? 'bg-slate-600'
+                : barR > 86
+                  ? 'bg-gradient-to-r from-emerald-500 via-lime-400 to-rose-500'
+                  : barR > 68
+                    ? 'bg-gradient-to-r from-emerald-500 to-amber-400'
+                    : 'bg-gradient-to-r from-emerald-500 to-lime-400'
+            }`}
+            style={{ width: `${barR}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Vertical Fire Orange scrubber bar (exact Camo Studio thumb) */}
+      <div
+        className="pointer-events-none absolute top-0 bottom-0 flex items-center"
+        style={{ left: `calc(${thumbPct}% - 2px)` }}
+      >
+        <div
+          className={`w-[4px] h-8 rounded-full shadow-[0_0_8px_rgba(232,67,10,0.55)] ${
+            muted ? 'bg-slate-400' : 'bg-[#e8430a]'
+          }`}
+        />
+      </div>
+
+      {/* Native accessible range overlay */}
+      <input
+        type="range"
+        min={0}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={ariaLabel}
+        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+      />
+    </div>
+  );
+};
+
 interface CamoInspectorProps {
   activeTab: CamoPanelTab;
   bottomSafePadding?: boolean;
+  layersSubMode?: 'scoreboard' | 'layers';
+  onLayersSubModeChange?: (mode: 'scoreboard' | 'layers') => void;
 
   // Camera
   hasCamera: boolean;
@@ -241,6 +331,8 @@ export const CamoInspector: React.FC<CamoInspectorProps> = (props) => {
   const {
     activeTab,
     bottomSafePadding = false,
+    layersSubMode: controlledLayersSubMode,
+    onLayersSubModeChange,
     hasCamera,
     isScreenSharing,
     videoDevices,
@@ -300,7 +392,15 @@ export const CamoInspector: React.FC<CamoInspectorProps> = (props) => {
   } = props;
 
   const [cameraSlot, setCameraSlot] = useState<1 | 2>(isScreenSharing ? 2 : 1);
-  const [layersSubMode, setLayersSubMode] = useState<'scoreboard' | 'layers'>('scoreboard');
+  const [internalLayersSubMode, setInternalLayersSubMode] = useState<'scoreboard' | 'layers'>('layers');
+  const layersSubMode = controlledLayersSubMode ?? internalLayersSubMode;
+  const setLayersSubMode = (mode: 'scoreboard' | 'layers') => {
+    setInternalLayersSubMode(mode);
+    onLayersSubModeChange?.(mode);
+  };
+  const [outputVolume, setOutputVolume] = useState(100);
+  const [outputMuted, setOutputMuted] = useState(false);
+  const [showSceneMenu, setShowSceneMenu] = useState(false);
   const [scoreboardSubMode, setScoreboardSubMode] = useState<'control' | 'shotclock' | 'camera'>('control');
   const [showAddLayerMenu, setShowAddLayerMenu] = useState(false);
   const [isProcessingLogo, setIsProcessingLogo] = useState(false);
@@ -310,7 +410,11 @@ export const CamoInspector: React.FC<CamoInspectorProps> = (props) => {
   const [bannerSubtitle, setBannerSubtitle] = useState('LIVE COURTSIDE BROADCAST');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const editingScene = scenes.find((s) => s.id === editingSceneId) || scenes[0];
+  const editingSceneIndex = Math.max(
+    0,
+    scenes.findIndex((s) => s.id === editingSceneId)
+  );
+  const editingScene = scenes[editingSceneIndex] || scenes[0];
   const sortedSources = [...(editingScene?.sources || [])].sort((a, b) => b.zIndex - a.zIndex);
 
   const activeScoreUser =
@@ -380,21 +484,21 @@ export const CamoInspector: React.FC<CamoInspectorProps> = (props) => {
   if (activeTab === 'layers' && layersSubMode === 'scoreboard') {
     return (
       <div className={`w-full h-full flex flex-col bg-[#131218] text-white select-none overflow-hidden px-3.5 pt-2 ${bottomSafePadding ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]' : 'pb-3'}`}>
-        <div className="grid grid-cols-2 gap-2 shrink-0 pb-2.5">
-          <button
-            type="button"
-            onClick={() => setLayersSubMode('scoreboard')}
-            className="h-10 rounded-xl bg-[#1c1b23] border border-[#e8430a] text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 shadow-[0_0_0_1px_rgba(232,67,10,0.25)]"
-          >
-            <Tv size={14} className="text-[#ff6b1a]" />
-            <span>Scoreboard</span>
-          </button>
+        <div className="grid grid-cols-2 gap-1 bg-[#1c1b23] p-1 rounded-xl shrink-0 mb-2.5">
           <button
             type="button"
             onClick={() => setLayersSubMode('layers')}
-            className="h-10 rounded-xl bg-[#1c1b23] border border-transparent text-slate-400 hover:text-white text-[12px] font-semibold flex items-center justify-center gap-1.5"
+            className="h-8 rounded-lg text-[12px] font-semibold text-slate-400 hover:text-white flex items-center justify-center gap-1.5 transition"
           >
             <span>Layers ({sortedSources.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setLayersSubMode('scoreboard')}
+            className="h-8 rounded-lg bg-[#e8430a] text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 shadow-sm transition"
+          >
+            <Tv size={13} />
+            <span>Scoreboard</span>
           </button>
         </div>
 
@@ -720,62 +824,104 @@ export const CamoInspector: React.FC<CamoInspectorProps> = (props) => {
         </>
       )}
 
-      {/* ════ TAB 2: AUDIO ════ */}
+      {/* ════ TAB 2: AUDIO (Exact Camo Studio Stereo VU Meter Sliders) ════ */}
       {activeTab === 'audio' && (
         <>
-          <div className={sectionLabelCls}>Audio Input</div>
-          <div className="space-y-2">
-            <div className={rowCls}>
-              <span className="text-[13px] font-medium text-white">Microphone</span>
-              <div className="relative flex items-center">
-                <select
-                  value={selectedAudioDeviceId}
-                  onChange={(e) => onSelectAudioDevice(e.target.value)}
-                  className="appearance-none bg-transparent text-right text-[13px] font-medium text-[#ff6b1a] pr-4 focus:outline-none truncate max-w-[160px] cursor-pointer"
-                >
-                  <option value="" className="bg-[#1c1b23] text-white">Default Mic</option>
-                  {audioDevices.map((dev, idx) => (
-                    <option key={dev.deviceId || idx} value={dev.deviceId} className="bg-[#1c1b23] text-white">
-                      {dev.label || `Mic ${idx + 1}`}
-                    </option>
-                  ))}
-                </select>
-                <ChevronsUpDown size={13} className="text-[#ff6b1a]/70 absolute right-0 pointer-events-none" />
-              </div>
-            </div>
-
-            <div className={rowCls}>
-              <span className="text-[13px] font-medium text-white">Mute Microphone</span>
-              <CamoSwitch checked={micMuted} onChange={() => onToggleMicMute()} label="Mute microphone" />
-            </div>
-
-            <div className="rounded-xl bg-[#1c1b23] px-3.5 py-2.5 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-medium text-white">Input Gain</span>
-                <span className="text-[13px] font-mono text-[#ff6b1a]">{micVolume}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={150}
-                value={micVolume}
-                onChange={(e) => onChangeMicVolume(Number(e.target.value))}
-                className="camo-slider"
-              />
-              <div className="h-2 rounded-full bg-black/60 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-75 ${
-                    micMuted
-                      ? 'bg-slate-600'
-                      : audioLevel > 80
-                        ? 'bg-rose-500'
-                        : audioLevel > 50
-                          ? 'bg-amber-400'
-                          : 'bg-emerald-400'
+          <div className={sectionLabelCls}>Audio</div>
+          <div className="rounded-xl bg-[#1c1b23] px-3.5 py-3 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-white">Output</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-mono text-slate-400">{outputMuted ? 'Mute' : `${outputVolume}%`}</span>
+                <button
+                  type="button"
+                  onClick={() => setOutputMuted((v) => !v)}
+                  className={`p-1 rounded-lg transition ${
+                    outputMuted ? 'text-rose-400 bg-rose-500/10' : 'text-white/85 hover:text-white hover:bg-white/5'
                   }`}
-                  style={{ width: `${micMuted ? 0 : Math.min(100, audioLevel)}%` }}
-                />
+                  aria-label={outputMuted ? 'Unmute output monitor' : 'Mute output monitor'}
+                  title={outputMuted ? 'Unmute Output' : 'Mute Output'}
+                >
+                  {outputMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOutputVolume(100);
+                    setOutputMuted(false);
+                  }}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/5"
+                  title="Reset output to 100%"
+                  aria-label="Reset output volume"
+                >
+                  <MoreVertical size={15} />
+                </button>
               </div>
+            </div>
+            <CamoAudioMeterSlider
+              value={outputVolume}
+              max={150}
+              level={audioLevel}
+              muted={outputMuted || micMuted}
+              onChange={(v) => {
+                setOutputVolume(v);
+                if (v > 0 && outputMuted) setOutputMuted(false);
+              }}
+              ariaLabel="Output volume"
+            />
+          </div>
+
+          <div className={sectionLabelCls}>Sources</div>
+          <div className="space-y-2">
+            <div className="rounded-xl bg-[#1c1b23] px-3.5 py-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-medium text-white shrink-0">Input</span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="relative flex items-center min-w-0">
+                    <select
+                      value={selectedAudioDeviceId}
+                      onChange={(e) => onSelectAudioDevice(e.target.value)}
+                      className="appearance-none bg-transparent text-right text-[12px] font-medium text-slate-200 hover:text-[#ff6b1a] pr-4 focus:outline-none truncate max-w-[155px] cursor-pointer"
+                    >
+                      <option value="" className="bg-[#1c1b23] text-white">Device Microphone</option>
+                      {audioDevices.map((dev, idx) => (
+                        <option key={dev.deviceId || idx} value={dev.deviceId} className="bg-[#1c1b23] text-white">
+                          {dev.label || `Mic ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronsUpDown size={12} className="text-slate-400 absolute right-0 pointer-events-none" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onToggleMicMute}
+                    className={`p-1 rounded-lg transition shrink-0 ${
+                      micMuted ? 'text-rose-400 bg-rose-500/10' : 'text-white/85 hover:text-white hover:bg-white/5'
+                    }`}
+                    aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}
+                    title={micMuted ? 'Unmute Mic' : 'Mute Mic'}
+                  >
+                    {micMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              <CamoAudioMeterSlider
+                value={micVolume}
+                max={150}
+                level={audioLevel}
+                muted={micMuted}
+                onChange={(v) => {
+                  onChangeMicVolume(v);
+                  if (v > 0 && micMuted) onToggleMicMute();
+                }}
+                ariaLabel="Microphone input gain"
+              />
+            </div>
+
+            <div className="rounded-xl bg-[#1c1b23]/80 border border-white/[0.05] px-3.5 py-2.5 flex items-start gap-2.5 text-[11px] leading-snug text-slate-400">
+              <Info size={14} className="text-slate-400 shrink-0 mt-0.5" />
+              <span>Drag the orange bar to adjust mic gain ({micVolume}%). Tap the speaker icon to mute courtside audio.</span>
             </div>
           </div>
 
@@ -810,37 +956,110 @@ export const CamoInspector: React.FC<CamoInspectorProps> = (props) => {
         </>
       )}
 
-      {/* ════ TAB 3: LAYERS VIEW (when toggled off Scoreboard) ════ */}
+      {/* ════ TAB 3: LAYERS VIEW (Exact Fold Screenshot 3 Scene Card + Layers) ════ */}
       {activeTab === 'layers' && (
         <>
-          <div className="grid grid-cols-2 gap-2 pb-1">
-            <button
-              type="button"
-              onClick={() => setLayersSubMode('scoreboard')}
-              className="h-10 rounded-xl bg-[#1c1b23] border border-transparent text-slate-400 hover:text-white text-[12px] font-semibold flex items-center justify-center gap-1.5"
-            >
-              <Tv size={14} />
-              <span>Scoreboard</span>
-            </button>
+          {/* Active Scene Header (title + Scene N subtitle + overflow menu) */}
+          <div className="flex items-start justify-between gap-2 px-0.5 pt-0.5">
+            <div className="min-w-0">
+              <h2 className="text-[18px] font-bold leading-tight text-white truncate">
+                {getShortSceneLabel(editingScene?.name || 'Scene', editingScene?.id || '')}
+              </h2>
+              <div className="text-[12px] text-slate-400 mt-0.5">
+                Scene {editingSceneIndex + 1}
+              </div>
+            </div>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowSceneMenu((v) => !v)}
+                className="w-8 h-8 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 flex items-center justify-center transition"
+                aria-label="Scene actions"
+              >
+                <MoreVertical size={18} />
+              </button>
+              {showSceneMenu && (
+                <>
+                  <div className="fixed inset-0 z-20" onClick={() => setShowSceneMenu(false)} />
+                  <div className="absolute right-0 top-9 w-40 bg-[#1c1b23] border border-white/15 rounded-2xl shadow-2xl py-1 z-30">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onAddScene(`Scene ${scenes.length + 1}`);
+                        setShowSceneMenu(false);
+                      }}
+                      className="w-full px-3 py-2 text-left text-[12px] font-medium text-white hover:bg-white/10 flex items-center gap-2"
+                    >
+                      <Plus size={13} />
+                      <span>New Scene</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDuplicateScene(editingSceneId);
+                        setShowSceneMenu(false);
+                      }}
+                      className="w-full px-3 py-2 text-left text-[12px] font-medium text-white hover:bg-white/10 flex items-center gap-2"
+                    >
+                      <Copy size={13} />
+                      <span>Duplicate Scene</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={scenes.length <= 1}
+                      onClick={() => {
+                        onDeleteScene(editingSceneId);
+                        setShowSceneMenu(false);
+                      }}
+                      className="w-full px-3 py-2 text-left text-[12px] font-medium text-rose-300 disabled:opacity-40 hover:bg-white/10 flex items-center gap-2"
+                    >
+                      <Trash2 size={13} />
+                      <span>Delete Scene</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Large 16:9 Visual Scene Thumbnail Card */}
+          <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/10 shadow-lg bg-[#0b0a0e]">
+            <ScenePreviewGlyph
+              variant={getSceneVariant(editingScene?.name || '', editingScene?.id || '')}
+              count={sortedSources.length}
+            />
+          </div>
+
+          {/* Compact Segmented Toggle [ Layers | Scoreboard ] */}
+          <div className="grid grid-cols-2 gap-1 bg-[#1c1b23] p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setLayersSubMode('layers')}
-              className="h-10 rounded-xl bg-[#1c1b23] border border-[#e8430a] text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 shadow-[0_0_0_1px_rgba(232,67,10,0.25)]"
+              className="h-8 rounded-lg bg-[#e8430a] text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 shadow-sm transition"
             >
               <span>Layers ({sortedSources.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLayersSubMode('scoreboard')}
+              className="h-8 rounded-lg text-[12px] font-semibold text-slate-400 hover:text-white flex items-center justify-center gap-1.5 transition"
+            >
+              <Tv size={13} />
+              <span>Scoreboard</span>
             </button>
           </div>
 
           <div className="flex items-center justify-between px-1 pt-1">
-            <span className="text-[12px] font-medium text-slate-400">Active Scene Layers</span>
+            <span className="text-[12px] font-medium text-slate-400">Layers</span>
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setShowAddLayerMenu((v) => !v)}
-                className="text-[12px] font-semibold text-[#ff6b1a] flex items-center gap-1"
+                className="w-7 h-7 rounded-lg text-slate-200 hover:text-[#ff6b1a] hover:bg-white/5 flex items-center justify-center transition"
+                title="Add Layer"
+                aria-label="Add layer"
               >
-                <Plus size={14} />
-                <span>Add</span>
+                <Plus size={18} />
               </button>
               {showAddLayerMenu && (
                 <div className="absolute right-0 top-7 w-44 bg-[#1c1b23] border border-white/15 rounded-2xl shadow-2xl py-1 z-30">
