@@ -527,30 +527,6 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
           className="w-full h-full object-contain pointer-events-none"
         />
 
-        {/* Broadcast Monitor Corner Framing Marks & Micro PGM Tally */}
-        {hideStageHeader && (
-          <>
-            <div className="pointer-events-none absolute top-2 left-2 w-3.5 h-3.5 border-t-2 border-l-2 border-[#fbbf24]/50 z-20" />
-            <div className="pointer-events-none absolute top-2 right-2 w-3.5 h-3.5 border-t-2 border-r-2 border-[#fbbf24]/50 z-20" />
-            <div className="pointer-events-none absolute bottom-2 left-2 w-3.5 h-3.5 border-b-2 border-l-2 border-[#fbbf24]/50 z-20" />
-            <div className="pointer-events-none absolute bottom-2 right-2 w-3.5 h-3.5 border-b-2 border-r-2 border-[#fbbf24]/50 z-20" />
-            <div
-              className={`pointer-events-none absolute top-2.5 left-3 z-20 px-1.5 py-0.5 rounded font-mono text-[9px] font-black uppercase tracking-wider flex items-center gap-1 border ${
-                isStreaming
-                  ? 'bg-rose-600/90 border-[#fbbf24]/60 text-white shadow'
-                  : 'bg-black/65 border-white/15 text-[#fbbf24]'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isStreaming ? 'bg-white animate-pulse' : 'bg-[#e8430a]'
-                }`}
-              />
-              <span>{isStreaming ? 'PGM • LIVE' : 'PGM • STBY'}</span>
-            </div>
-          </>
-        )}
-
         {/* Interactive Camera / Screen Share Quick-Connect Card when no camera feed is active */}
         {hasCameraSourceInScene && !hasCamera && !isScreenSharing && (
           <div
