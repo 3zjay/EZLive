@@ -2583,11 +2583,11 @@ export class VideoCompositor {
     ctx.fillStyle = topLine;
     ctx.fillRect(0, 0, width, 4);
 
-    // Top-center pulsing LIVE • GOING LIVE pill
-    const pillW = 320;
+    // Top-center pulsing status pill
+    const pillW = pack.isSoloBrand ? 380 : 320;
     const pillH = 48;
     const pillX = (width - pillW) / 2;
-    const pillY = 92;
+    const pillY = 84;
     ctx.fillStyle = 'rgba(8, 6, 5, 0.86)';
     this.roundRect(ctx, pillX, pillY, pillW, pillH, 24);
     ctx.fill();
@@ -2605,11 +2605,14 @@ export class VideoCompositor {
     ctx.font = "900 18px 'Barlow Condensed', sans-serif";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const headline = (source.headline || 'GOING LIVE').toUpperCase();
-    ctx.fillText(`LIVE  •  ${headline}`, width / 2 + 12, pillY + pillH / 2 + 1);
+    ctx.fillText(
+      pack.isSoloBrand ? 'LIVE PODCAST  •  BROADCAST INTRO' : 'LIVE  •  GOING LIVE',
+      width / 2 + 12,
+      pillY + pillH / 2 + 1
+    );
 
     // Eyebrow rule
-    const eyebrowY = 205;
+    const eyebrowY = 185;
     ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -2625,64 +2628,120 @@ export class VideoCompositor {
     ctx.fillText(pack.eyebrow.toUpperCase(), width / 2, eyebrowY + 1);
 
     // Hero crest lockup
-    const lockupY = 445;
-    const aura = ctx.createRadialGradient(width / 2, lockupY, 40, width / 2, lockupY, 420);
+    const lockupY = 395;
+    const aura = ctx.createRadialGradient(width / 2, lockupY, 40, width / 2, lockupY, 440);
     aura.addColorStop(0, 'rgba(251, 191, 36, 0.24)');
     aura.addColorStop(0.45, 'rgba(232, 67, 10, 0.12)');
     aura.addColorStop(1, 'rgba(8, 6, 5, 0)');
     ctx.fillStyle = aura;
-    ctx.fillRect(width / 2 - 460, lockupY - 260, 920, 520);
+    ctx.fillRect(width / 2 - 480, lockupY - 240, 960, 480);
 
     const leagueLogo = this.getOrLoadImage(pack.logoUrl);
     const hcLogo = this.getOrLoadImage(pack.hcLogoUrl);
     const ezjLogo = this.getOrLoadImage(pack.ezjLogoUrl);
 
     if (pack.isSoloBrand) {
+      // Clean 2-logo hero lockup: Hoop Culture × 3ZJ (zero extra seals or duplicate logos)
       if (leagueLogo) {
-        this.drawImageContain(leagueLogo, width / 2 - 220, lockupY - 175, 440, 310);
+        this.drawImageContain(leagueLogo, width / 2 - 395, lockupY - 145, 360, 290);
       } else {
         ctx.fillStyle = '#ffffff';
-        ctx.font = "900 88px 'Barlow Condensed', sans-serif";
-        ctx.fillText(pack.name.toUpperCase(), width / 2, lockupY);
+        ctx.font = "900 72px 'Barlow Condensed', sans-serif";
+        ctx.fillText(pack.name.toUpperCase(), width / 2 - 215, lockupY);
       }
+      ctx.fillStyle = pack.accent;
+      ctx.font = "900 54px 'Barlow Condensed', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.fillText('×', width / 2, lockupY);
+      if (ezjLogo) {
+        this.drawImageContain(ezjLogo, width / 2 + 65, lockupY - 135, 270, 270);
+      }
+
+      // Clean headline + animated progress bar
+      const headline = (source.headline && source.headline.toUpperCase() !== 'GOING LIVE'
+        ? source.headline
+        : 'PODCAST STARTING SOON'
+      ).toUpperCase();
       ctx.fillStyle = '#ffffff';
-      ctx.font = "900 44px 'Barlow Condensed', sans-serif";
-      ctx.fillText(pack.bugTag.toUpperCase(), width / 2, lockupY + 185);
+      ctx.font = "900 54px 'Barlow Condensed', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (!this.lowCpuMode) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+        ctx.shadowBlur = 18;
+      }
+      ctx.fillText(headline, width / 2, 610);
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+
+      const progW = 520;
+      const progH = 6;
+      const progX = (width - progW) / 2;
+      const progY = 662;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      this.roundRect(ctx, progX, progY, progW, progH, 3);
+      ctx.fill();
+      const segW = 190;
+      const slide = (0.5 + 0.5 * Math.sin(timestamp / 1400)) * (progW - segW);
+      const progGrad = ctx.createLinearGradient(progX + slide, progY, progX + slide + segW, progY);
+      progGrad.addColorStop(0, pack.primary);
+      progGrad.addColorStop(0.5, pack.accent);
+      progGrad.addColorStop(1, pack.primary);
+      ctx.fillStyle = progGrad;
+      this.roundRect(ctx, progX + slide, progY, segW, progH, 3);
+      ctx.fill();
     } else {
       // Collab 3-crest lockup: League Logo × HC Logo × 3ZJ Seal
       if (leagueLogo) {
-        this.drawImageContain(leagueLogo, width / 2 - 470, lockupY - 140, 260, 260);
+        this.drawImageContain(leagueLogo, width / 2 - 470, lockupY - 135, 260, 260);
       }
       ctx.fillStyle = pack.accent;
       ctx.font = "900 48px 'Barlow Condensed', sans-serif";
       ctx.fillText('×', width / 2 - 165, lockupY);
       if (hcLogo) {
-        this.drawImageContain(hcLogo, width / 2 - 125, lockupY - 135, 250, 250);
+        this.drawImageContain(hcLogo, width / 2 - 125, lockupY - 130, 250, 250);
       }
       ctx.fillStyle = pack.accent;
       ctx.font = "900 48px 'Barlow Condensed', sans-serif";
       ctx.fillText('×', width / 2 + 165, lockupY);
       if (ezjLogo) {
-        this.drawImageContain(ezjLogo, width / 2 + 210, lockupY - 120, 220, 220);
+        this.drawImageContain(ezjLogo, width / 2 + 210, lockupY - 115, 220, 220);
       }
       ctx.fillStyle = '#ffffff';
-      ctx.font = "900 38px 'Barlow Condensed', sans-serif";
-      ctx.fillText(pack.bugTag.toUpperCase(), width / 2, lockupY + 182);
-    }
+      ctx.font = "900 40px 'Barlow Condensed', sans-serif";
+      ctx.fillText(pack.bugTag.toUpperCase(), width / 2, 588);
 
-    // Solo brand 3ZJ subtle production seal bottom-right
-    if (pack.isSoloBrand && ezjLogo) {
-      ctx.save();
-      ctx.globalAlpha = 0.85;
-      this.drawImageContain(ezjLogo, width - 132, height - 124, 84, 84);
-      ctx.restore();
+      const headline = (source.headline && source.headline.toUpperCase() !== 'GOING LIVE'
+        ? source.headline
+        : 'BROADCAST STARTING SOON'
+      ).toUpperCase();
+      ctx.fillStyle = pack.accent;
+      ctx.font = "800 28px 'Barlow Condensed', sans-serif";
+      ctx.fillText(headline, width / 2, 636);
+
+      const progW = 460;
+      const progH = 5;
+      const progX = (width - progW) / 2;
+      const progY = 674;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      this.roundRect(ctx, progX, progY, progW, progH, 2.5);
+      ctx.fill();
+      const segW = 160;
+      const slide = (0.5 + 0.5 * Math.sin(timestamp / 1400)) * (progW - segW);
+      const progGrad = ctx.createLinearGradient(progX + slide, progY, progX + slide + segW, progY);
+      progGrad.addColorStop(0, pack.primary);
+      progGrad.addColorStop(0.5, pack.accent);
+      progGrad.addColorStop(1, pack.primary);
+      ctx.fillStyle = progGrad;
+      this.roundRect(ctx, progX + slide, progY, segW, progH, 2.5);
+      ctx.fill();
     }
 
     // Live Matchup Bar at bottom
     const barW = 1180;
     const barH = 148;
     const barX = (width - barW) / 2;
-    const barY = 810;
+    const barY = 790;
 
     if (!this.lowCpuMode) {
       ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
