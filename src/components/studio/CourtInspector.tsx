@@ -514,10 +514,12 @@ interface CourtInspectorProps {
 
   // Audio & Replay
   audioLevel: number;
+  hasAudio?: boolean;
   micVolume: number;
   micMuted: boolean;
   onChangeMicVolume: (v: number) => void;
   onToggleMicMute: () => void;
+  onRetryMic?: () => void;
   onTriggerInstantReplay: () => void;
   recordingState: RecordingState;
   onDownloadRecording: () => void;
@@ -536,6 +538,7 @@ interface CourtInspectorProps {
   guestState?: GuestConnectionState;
   guestInfo?: GuestParticipantInfo | null;
   guestStream?: MediaStream | null;
+  guestAudioLevel?: number;
   guestDisplayMode?: GuestDisplayMode;
   guestAudioMuted?: boolean;
   guestMonitorAudio?: boolean;
@@ -597,10 +600,12 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     brandKit,
     onUpdateBrandKit,
     audioLevel,
+    hasAudio = true,
     micVolume,
     micMuted,
     onChangeMicVolume,
     onToggleMicMute,
+    onRetryMic,
     onTriggerInstantReplay,
     recordingState,
     onDownloadRecording,
@@ -615,6 +620,7 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     guestState = 'idle',
     guestInfo = null,
     guestStream = null,
+    guestAudioLevel = 0,
     guestDisplayMode = 'off',
     guestAudioMuted = false,
     guestMonitorAudio = false,
@@ -949,6 +955,48 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                   </div>
                 </div>
 
+                {/* Live Guest Mic Level Bar */}
+                {(() => {
+                  const hasGuestAudio = Boolean(
+                    guestStream?.getAudioTracks().some((t) => t.readyState === 'live')
+                  );
+                  const pct = !hasGuestAudio || guestAudioMuted ? 0 : Math.min(100, guestAudioLevel);
+                  return (
+                    <div className="px-2 py-1.5 rounded-lg bg-[#0b0806] border border-[#2c2018] flex items-center gap-2">
+                      <span
+                        className={`text-[9px] font-mono font-black uppercase shrink-0 ${
+                          !hasGuestAudio
+                            ? 'text-rose-400'
+                            : guestAudioMuted
+                              ? 'text-[#d6cbbd]/45'
+                              : pct > 4
+                                ? 'text-emerald-400'
+                                : 'text-[#fbbf24]/80'
+                        }`}
+                      >
+                        {!hasGuestAudio ? 'NO AUDIO' : guestAudioMuted ? 'MUTED' : 'GUEST MIC'}
+                      </span>
+                      <div className="flex-1 h-2 rounded-full bg-[#231912] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-75"
+                          style={{
+                            width: `${pct}%`,
+                            background:
+                              pct > 82
+                                ? '#f43f5e'
+                                : pct > 55
+                                  ? '#fbbf24'
+                                  : '#34d399',
+                          }}
+                        />
+                      </div>
+                      <span className="text-[9px] font-mono text-[#d6cbbd]/60 w-7 text-right shrink-0">
+                        {pct}%
+                      </span>
+                    </div>
+                  );
+                })()}
+
                 {/* 4-Key Live Layout Bar */}
                 <div className="grid grid-cols-4 gap-1">
                   {(
@@ -1273,7 +1321,20 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
       {/* ════ TAB 3: BROADCAST AUDIO RACK ════ */}
       {activeTab === 'audio' && (
         <>
-          <RackModule title="Microphone Source">
+          <RackModule
+            title="Microphone Source"
+            rightSlot={
+              <span
+                className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-black uppercase border ${
+                  hasAudio
+                    ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300'
+                    : 'bg-rose-500/20 border-rose-500/60 text-rose-300'
+                }`}
+              >
+                {hasAudio ? 'LIVE' : 'NO MIC'}
+              </span>
+            }
+          >
             <div className={pickerRowCls}>
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#d6cbbd]/75 shrink-0">
                 Input
@@ -1296,6 +1357,16 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 ))}
               </select>
             </div>
+            {!hasAudio && onRetryMic && (
+              <button
+                type="button"
+                onClick={onRetryMic}
+                className="w-full h-9 rounded-lg bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/60 text-rose-200 font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw size={13} />
+                <span>Reconnect Microphone</span>
+              </button>
+            )}
           </RackModule>
 
           <RackModule title="LED Broadcast VU Meter">
@@ -1307,6 +1378,66 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
               onToggleMute={onToggleMicMute}
             />
           </RackModule>
+
+          {(guestState === 'connected' || guestState === 'connecting') && (
+            <RackModule
+              title="Remote Guest Audio"
+              rightSlot={
+                <span className="font-mono text-[9.5px] font-bold text-[#fbbf24] truncate max-w-[120px]">
+                  {guestInfo?.name || 'Guest'}
+                </span>
+              }
+            >
+              {(() => {
+                const hasGuestAudio = Boolean(
+                  guestStream?.getAudioTracks().some((t) => t.readyState === 'live')
+                );
+                const pct = !hasGuestAudio || guestAudioMuted ? 0 : Math.min(100, guestAudioLevel);
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-[9.5px] font-mono font-black uppercase shrink-0 ${
+                          !hasGuestAudio
+                            ? 'text-rose-400'
+                            : guestAudioMuted
+                              ? 'text-[#d6cbbd]/45'
+                              : 'text-emerald-400'
+                        }`}
+                      >
+                        {!hasGuestAudio ? 'NO AUDIO' : guestAudioMuted ? 'MUTED' : 'LIVE'}
+                      </span>
+                      <div className="flex-1 h-2.5 rounded-full bg-[#231912] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-75"
+                          style={{
+                            width: `${pct}%`,
+                            background:
+                              pct > 82 ? '#f43f5e' : pct > 55 ? '#fbbf24' : '#34d399',
+                          }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-mono text-[#d6cbbd]/65 w-8 text-right shrink-0">
+                        {pct}%
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onToggleGuestAudioMuted?.()}
+                      className={`w-full h-9 rounded-lg border flex items-center justify-center gap-1.5 font-condensed text-[11.5px] font-black uppercase tracking-wider cursor-pointer ${
+                        guestAudioMuted
+                          ? 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                          : 'bg-[#110c09] border-emerald-500/45 text-emerald-300'
+                      }`}
+                    >
+                      {guestAudioMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                      <span>{guestAudioMuted ? 'Guest Mic Muted' : 'Guest Mic Live on Stream'}</span>
+                    </button>
+                  </div>
+                );
+              })()}
+            </RackModule>
+          )}
 
           <RackModule title="Highlight & Capture Deck">
             <button

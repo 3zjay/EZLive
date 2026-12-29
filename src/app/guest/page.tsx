@@ -26,17 +26,36 @@ export default function GuestJoinPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const sessionRef = useRef<GuestClientSession | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const meterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [roomId, setRoomId] = useState('hoopculture_court1');
   const [guestName, setGuestName] = useState('Sideline Reporter');
   const [guestRole, setGuestRole] = useState('Courtside Guest');
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedAudioId, setSelectedAudioId] = useState('');
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
+  const [hasMic, setHasMic] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const [mediaReady, setMediaReady] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
   const [joined, setJoined] = useState(false);
+  const joinedRef = useRef(false);
+  useEffect(() => {
+    joinedRef.current = joined;
+  }, [joined]);
+  const isMutedRef = useRef(false);
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
+  const isVideoOffRef = useRef(false);
+  useEffect(() => {
+    isVideoOffRef.current = isVideoOff;
+  }, [isVideoOff]);
+
   const [connState, setConnState] = useState<GuestConnectionState>('idle');
   const [connError, setConnError] = useState<string | null>(null);
   const [hostMeta, setHostMeta] = useState<GuestRoomMeta>({
@@ -53,6 +72,82 @@ export default function GuestJoinPage() {
     const rawRoom = params.get('room') || params.get('user');
     if (rawRoom) {
       setRoomId(sanitizeGuestRoomId(rawRoom));
+    }
+  }, []);
+
+  // Unlock AudioContext on first user interaction (iOS Safari / Android Chrome)
+  useEffect(() => {
+    const unlock = () => {
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // RMS Time-Domain Mic VU Meter so guests can confirm their mic is live
+  const setupMicMeter = useCallback((stream: MediaStream) => {
+    if (meterTimerRef.current) {
+      clearInterval(meterTimerRef.current);
+      meterTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    const liveAudio = stream.getAudioTracks().some((t) => t.readyState === 'live');
+    setHasMic(liveAudio);
+    if (!liveAudio) {
+      setMicLevel(0);
+      return;
+    }
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      ctx.resume().catch(() => {});
+      audioCtxRef.current = ctx;
+
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+
+      const samples = new Uint8Array(analyser.fftSize);
+      let lastLvl = -1;
+      meterTimerRef.current = setInterval(() => {
+        if (isMutedRef.current) {
+          if (lastLvl !== 0) {
+            lastLvl = 0;
+            setMicLevel(0);
+          }
+          return;
+        }
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+          return;
+        }
+        analyser.getByteTimeDomainData(samples);
+        let sumSq = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const norm = (samples[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / samples.length);
+        const level = Math.min(100, Math.round(rms * 340));
+        if (Math.abs(level - lastLvl) >= 3 || (level === 0 && lastLvl > 0)) {
+          lastLvl = level;
+          setMicLevel(level);
+        }
+      }, 120);
+    } catch (err) {
+      console.warn('[GuestGreenroom] Mic meter setup warning:', err);
     }
   }, []);
 
@@ -79,90 +174,189 @@ export default function GuestJoinPage() {
     };
   }, [roomId]);
 
-  const startLocalMedia = useCallback(
-    async (mode: 'user' | 'environment') => {
+  const refreshDevices = useCallback(async () => {
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      setAudioDevices(devs.filter((d) => d.kind === 'audioinput'));
+    } catch {}
+  }, []);
+
+  const acquireInitialMedia = useCallback(
+    async (mode: 'user' | 'environment', audioDevId?: string) => {
       setMediaError(null);
+      const audioConstraint: MediaTrackConstraints | boolean = audioDevId
+        ? {
+            deviceId: { ideal: audioDevId },
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          }
+        : {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          };
+
+      let stream: MediaStream | null = null;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: mode },
             width: { ideal: 1280 },
             height: { ideal: 720 },
           },
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
+          audio: audioConstraint,
         });
-
-        // Respect current mute/video toggles
-        stream.getAudioTracks().forEach((t) => {
-          t.enabled = !isMuted;
-        });
-        stream.getVideoTracks().forEach((t) => {
-          t.enabled = !isVideoOff;
-        });
-
-        // If already connected over WebRTC, swap the video track seamlessly
-        const newVideoTrack = stream.getVideoTracks()[0];
-        if (newVideoTrack && sessionRef.current && joined) {
-          await sessionRef.current.replaceVideoTrack(newVideoTrack);
-        }
-
-        // Stop old tracks after replacing
-        if (streamRef.current) {
-          streamRef.current.getTracks().forEach((t) => {
-            if (joined && t.kind === 'audio') {
-              // Keep existing audio track alive if already publishing WebRTC audio
-              return;
-            }
-            t.stop();
+      } catch {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: mode } },
+            audio: audioDevId ? { deviceId: { ideal: audioDevId } } : true,
           });
+        } catch {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: true,
+            });
+          } catch (err) {
+            console.error('[GuestGreenroom] Camera/mic error:', err);
+            setMediaReady(false);
+            setHasMic(false);
+            setMediaError('Allow camera and microphone access in your browser to join.');
+            return;
+          }
         }
-
-        if (joined && streamRef.current && streamRef.current.getAudioTracks().length > 0) {
-          // Keep active WebRTC audio track, replace video track only
-          const combined = new MediaStream([
-            ...(newVideoTrack ? [newVideoTrack] : []),
-            ...streamRef.current.getAudioTracks(),
-          ]);
-          stream.getAudioTracks().forEach((t) => t.stop());
-          streamRef.current = combined;
-          if (videoRef.current) videoRef.current.srcObject = combined;
-        } else {
-          streamRef.current = stream;
-          if (videoRef.current) videoRef.current.srcObject = stream;
-        }
-
-        setMediaReady(true);
-      } catch (err) {
-        console.error('[GuestGreenroom] Camera/mic error:', err);
-        setMediaReady(false);
-        setMediaError('Allow camera and microphone access in your browser to join.');
       }
+
+      if (!stream) return;
+
+      stream.getAudioTracks().forEach((t) => {
+        t.enabled = !isMutedRef.current;
+      });
+      stream.getVideoTracks().forEach((t) => {
+        t.enabled = !isVideoOffRef.current;
+      });
+
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+
+      setupMicMeter(stream);
+      setMediaReady(true);
+      await refreshDevices();
     },
-    [isMuted, isVideoOff, joined]
+    [setupMicMeter, refreshDevices]
   );
 
-  // Start initial camera preview on mount
+  // Flip camera WITHOUT touching the active WebRTC microphone track when joined
+  const switchCameraOnly = useCallback(async (mode: 'user' | 'environment') => {
+    setMediaError(null);
+    try {
+      const videoStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: mode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+      const newVideoTrack = videoStream.getVideoTracks()[0];
+      if (!newVideoTrack) return;
+      newVideoTrack.enabled = !isVideoOffRef.current;
+
+      if (sessionRef.current) {
+        await sessionRef.current.replaceVideoTrack(newVideoTrack);
+      }
+
+      const existingAudioTracks = streamRef.current?.getAudioTracks() || [];
+      streamRef.current?.getVideoTracks().forEach((t) => t.stop());
+
+      const combined = new MediaStream([newVideoTrack, ...existingAudioTracks]);
+      streamRef.current = combined;
+      if (videoRef.current) {
+        videoRef.current.srcObject = combined;
+      }
+      setMediaReady(true);
+    } catch (err) {
+      console.error('[GuestGreenroom] Flip camera error:', err);
+      setMediaError('Could not switch camera lens.');
+    }
+  }, []);
+
+  // Switch microphone input cleanly (works both before and during a live WebRTC call)
+  const switchMicrophone = useCallback(
+    async (audioDevId: string) => {
+      setSelectedAudioId(audioDevId);
+      if (!joinedRef.current) {
+        await acquireInitialMedia(facingMode, audioDevId || undefined);
+        return;
+      }
+      try {
+        const audioOnlyStream = await navigator.mediaDevices.getUserMedia({
+          video: false,
+          audio: audioDevId
+            ? { deviceId: { ideal: audioDevId }, echoCancellation: true, noiseSuppression: true }
+            : { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        const newAudioTrack = audioOnlyStream.getAudioTracks()[0];
+        if (!newAudioTrack) return;
+        newAudioTrack.enabled = !isMutedRef.current;
+
+        if (sessionRef.current) {
+          await sessionRef.current.replaceAudioTrack(newAudioTrack);
+        }
+
+        const existingVideoTracks = streamRef.current?.getVideoTracks() || [];
+        streamRef.current?.getAudioTracks().forEach((t) => t.stop());
+
+        const combined = new MediaStream([...existingVideoTracks, newAudioTrack]);
+        streamRef.current = combined;
+        if (videoRef.current) {
+          videoRef.current.srcObject = combined;
+        }
+        setupMicMeter(combined);
+        await refreshDevices();
+      } catch (err) {
+        console.error('[GuestGreenroom] Switch mic error:', err);
+        setMediaError('Could not switch microphone. Check browser mic permissions.');
+      }
+    },
+    [facingMode, acquireInitialMedia, setupMicMeter, refreshDevices]
+  );
+
+  // Start initial camera + mic preview once on mount
   const initOnceRef = useRef(false);
   useEffect(() => {
     if (initOnceRef.current) return;
     initOnceRef.current = true;
-    startLocalMedia('user');
+    acquireInitialMedia('user');
 
     return () => {
+      if (meterTimerRef.current) {
+        clearInterval(meterTimerRef.current);
+        meterTimerRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
     };
-  }, [startLocalMedia]);
+  }, [acquireInitialMedia]);
 
   const handleToggleMute = () => {
+    audioCtxRef.current?.resume().catch(() => {});
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
+    if (nextMuted) setMicLevel(0);
     streamRef.current?.getAudioTracks().forEach((track) => {
       track.enabled = !nextMuted;
     });
@@ -179,12 +373,17 @@ export default function GuestJoinPage() {
   const handleFlipCamera = () => {
     const nextMode = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(nextMode);
-    startLocalMedia(nextMode);
+    if (joinedRef.current) {
+      switchCameraOnly(nextMode);
+    } else {
+      acquireInitialMedia(nextMode, selectedAudioId || undefined);
+    }
   };
 
   const handleJoinGreenroom = async () => {
+    audioCtxRef.current?.resume().catch(() => {});
     if (!streamRef.current) {
-      await startLocalMedia(facingMode);
+      await acquireInitialMedia(facingMode, selectedAudioId || undefined);
     }
     if (!streamRef.current || !sessionRef.current) return;
     setConnError(null);
@@ -251,6 +450,9 @@ export default function GuestJoinPage() {
     };
   })();
 
+  const meterSegments = 14;
+  const activeSegments = isMuted || !hasMic ? 0 : Math.round((micLevel / 100) * meterSegments);
+
   return (
     <div className="min-h-[100dvh] bg-[#080605] text-[#f2ede8] flex flex-col items-center justify-center p-4 font-sans select-none">
       <div className="w-full max-w-lg bg-[#140f0b] border border-[#3a2818] border-t-[3px] border-t-[#e8430a] rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col items-center text-center space-y-4">
@@ -309,10 +511,10 @@ export default function GuestJoinPage() {
               <p className="text-xs text-[#f2ede8] font-semibold">{mediaError}</p>
               <button
                 type="button"
-                onClick={() => startLocalMedia(facingMode)}
-                className="px-4 py-1.5 rounded-lg bg-[#e8430a] text-white text-xs font-bold"
+                onClick={() => acquireInitialMedia(facingMode, selectedAudioId || undefined)}
+                className="px-4 py-1.5 rounded-lg bg-[#e8430a] text-white text-xs font-bold cursor-pointer"
               >
-                Retry Camera
+                Retry Camera &amp; Mic
               </button>
             </div>
           )}
@@ -325,11 +527,59 @@ export default function GuestJoinPage() {
             <span>{statusPill.label}</span>
           </div>
 
-          {isMuted && !isVideoOff && (
+          {(!hasMic || isMuted) && !isVideoOff && (
             <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-rose-600/90 text-white text-[10px] font-bold flex items-center gap-1">
               <MicOff size={11} />
-              <span>Mic Muted</span>
+              <span>{!hasMic ? 'No Mic' : 'Mic Muted'}</span>
             </div>
+          )}
+        </div>
+
+        {/* Live RMS Mic Level Meter */}
+        <div className="w-full px-3 py-2 rounded-xl bg-[#0b0806] border border-[#2c2018] flex items-center gap-2.5">
+          <span
+            className={`text-[10px] font-mono font-black uppercase tracking-wider shrink-0 ${
+              !hasMic
+                ? 'text-rose-400'
+                : isMuted
+                  ? 'text-[#d6cbbd]/50'
+                  : micLevel > 5
+                    ? 'text-emerald-400'
+                    : 'text-[#fbbf24]/80'
+            }`}
+          >
+            {!hasMic ? 'NO MIC' : isMuted ? 'MUTED' : 'MIC LIVE'}
+          </span>
+          <div
+            className="flex-1 grid gap-1"
+            style={{ gridTemplateColumns: `repeat(${meterSegments}, minmax(0, 1fr))` }}
+          >
+            {Array.from({ length: meterSegments }).map((_, idx) => {
+              const lit = idx < activeSegments;
+              const cls = !lit
+                ? 'bg-[#231912]'
+                : idx >= 11
+                  ? 'bg-rose-500'
+                  : idx >= 8
+                    ? 'bg-[#e8430a]'
+                    : idx >= 5
+                      ? 'bg-[#fbbf24]'
+                      : 'bg-emerald-400';
+              return <div key={idx} className={`h-2.5 rounded-[2px] transition-colors duration-75 ${cls}`} />;
+            })}
+          </div>
+          {!hasMic ? (
+            <button
+              type="button"
+              onClick={() => switchMicrophone(selectedAudioId)}
+              className="text-[10px] font-bold text-[#fbbf24] hover:underline shrink-0 cursor-pointer"
+            >
+              Retry
+            </button>
+          ) : (
+            <span className="text-[10px] font-mono text-[#d6cbbd]/60 w-7 text-right shrink-0">
+              {isMuted ? 0 : micLevel}%
+            </span>
           )}
         </div>
 
@@ -370,6 +620,27 @@ export default function GuestJoinPage() {
             <SwitchCamera size={17} />
           </button>
         </div>
+
+        {/* Optional Mic Picker when multiple microphones exist (e.g. Bluetooth / Lav Mic) */}
+        {audioDevices.length > 1 && (
+          <div className="w-full text-left">
+            <label className="block text-[10px] font-bold text-[#d6cbbd]/65 uppercase mb-1">
+              Microphone Input
+            </label>
+            <select
+              value={selectedAudioId}
+              onChange={(e) => switchMicrophone(e.target.value)}
+              className="w-full bg-[#080605] border border-[#3a2818] rounded-xl px-3 py-2 text-[#f2ede8] text-xs font-semibold focus:outline-none focus:border-[#e8430a]"
+            >
+              <option value="">Default Microphone</option>
+              {audioDevices.map((dev, i) => (
+                <option key={dev.deviceId || i} value={dev.deviceId}>
+                  {dev.label || `Microphone ${i + 1}`}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Join Form vs Connected Backstage Card */}
         {!joined ? (

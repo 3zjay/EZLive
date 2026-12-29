@@ -240,7 +240,8 @@ export class GuestHostSession {
           inboundStream.addTrack(event.track);
         }
       }
-      this.onRemoteStream(inboundStream, info);
+      // Emit a fresh MediaStream wrapper so React updates when audio arrives after video
+      this.onRemoteStream(new MediaStream(inboundStream.getTracks()), info);
     };
 
     const hostCandidatesRef = ref(rtdb, `${this.basePath}/hostCandidates/${info.sessionId}`);
@@ -531,6 +532,14 @@ export class GuestClientSession {
     const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
     if (videoSender) {
       await videoSender.replaceTrack(newTrack);
+    }
+  }
+
+  public async replaceAudioTrack(newTrack: MediaStreamTrack): Promise<void> {
+    if (!this.pc) return;
+    const audioSender = this.pc.getSenders().find((s) => s.track?.kind === 'audio');
+    if (audioSender) {
+      await audioSender.replaceTrack(newTrack);
     }
   }
 

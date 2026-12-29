@@ -184,6 +184,9 @@ export default function StudioPage() {
   const [guestDisplayMode, setGuestDisplayMode] = useState<GuestDisplayMode>('off');
   const [guestAudioMuted, setGuestAudioMuted] = useState<boolean>(false);
   const [guestMonitorAudio, setGuestMonitorAudio] = useState<boolean>(false);
+  const [guestAudioLevel, setGuestAudioLevel] = useState<number>(0);
+  const guestAudioCtxRef = useRef<AudioContext | null>(null);
+  const guestMeterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Engine references
   const compositorRef = useRef<VideoCompositor | null>(null);
@@ -1196,42 +1199,90 @@ export default function StudioPage() {
     []
   );
 
-  // Audio VU Meter Setup
+  // Audio VU Meter Setup (RMS time-domain metering + clean AudioContext lifecycle)
   const setupAudioMeter = useCallback((stream: MediaStream) => {
     try {
-      if (stream.getAudioTracks().length === 0) return;
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (audioLevelInterval.current) {
+        clearInterval(audioLevelInterval.current);
+        audioLevelInterval.current = null;
+      }
+      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+        audioContextRef.current.close().catch(() => {});
+        audioContextRef.current = null;
+      }
+      analyserRef.current = null;
+
+      if (stream.getAudioTracks().filter((t) => t.readyState === 'live').length === 0) {
+        setAudioLevel(0);
+        return;
+      }
+
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const audioCtx = new AudioCtx();
+      audioCtx.resume().catch(() => {});
       audioContextRef.current = audioCtx;
 
       const source = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 64;
+      analyser.fftSize = 256;
       source.connect(analyser);
       analyserRef.current = analyser;
 
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
-      if (audioLevelInterval.current) clearInterval(audioLevelInterval.current);
-      let lastLevel = 0;
+      const dataArray = new Uint8Array(analyser.fftSize);
+      let lastLevel = -1;
       audioLevelInterval.current = setInterval(() => {
         if (!analyserRef.current) return;
-        analyserRef.current.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < dataArray.length; i++) {
-          sum += dataArray[i];
+        if (micMutedRef.current) {
+          if (lastLevel !== 0) {
+            lastLevel = 0;
+            setAudioLevel(0);
+          }
+          return;
         }
-        const avg = sum / dataArray.length;
-        const newLevel = Math.min(100, Math.round((avg / 128) * 100));
-        // Throttled delta update prevents 10Hz React DOM layout thrashing and canvas flickering
-        if (Math.abs(newLevel - lastLevel) >= 12 || (newLevel === 0 && lastLevel > 0)) {
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+          return;
+        }
+        analyserRef.current.getByteTimeDomainData(dataArray);
+        let sumSq = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          const norm = (dataArray[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / dataArray.length);
+        const newLevel = Math.min(100, Math.round(rms * 320));
+        if (Math.abs(newLevel - lastLevel) >= 3 || (newLevel === 0 && lastLevel > 0)) {
           lastLevel = newLevel;
           setAudioLevel(newLevel);
         }
-      }, 300);
+      }, 120);
     } catch (e) {
       console.warn('Audio meter setup warning:', e);
     }
+  }, []);
+
+  // Unlock all AudioContexts & remote guest video playback on first user gesture (iOS Safari / Android Chrome)
+  useEffect(() => {
+    const unlock = () => {
+      if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
+        audioContextRef.current.resume().catch(() => {});
+      }
+      if (guestAudioCtxRef.current && guestAudioCtxRef.current.state === 'suspended') {
+        guestAudioCtxRef.current.resume().catch(() => {});
+      }
+      compositorRef.current?.resumeAudio();
+      if (guestVideoRef.current && guestVideoRef.current.srcObject && guestVideoRef.current.paused) {
+        guestVideoRef.current.play().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
   }, []);
 
   // Camera Initialization with Hardware Mutex, Auto-Recovery & Multi-Lens Discovery for Galaxy Z Fold 8 Ultra / Tablets / Laptops
@@ -1427,6 +1478,8 @@ export default function StudioPage() {
 
         if (compositorRef.current && videoRef.current) {
           compositorRef.current.setVideoSource(videoRef.current);
+          compositorRef.current.setMicSource(stream);
+          compositorRef.current.setMicGain(micVolume, micMutedRef.current);
           if (settings.enableReplayBuffer) {
             const compStream = compositorRef.current.getCompositeStream(stream);
             recorderRef.current?.startReplayBuffer(compStream);
@@ -1435,9 +1488,13 @@ export default function StudioPage() {
           }
         }
 
+        const liveAudioTracks = stream.getAudioTracks().filter((t) => t.readyState === 'live');
         setHasCamera(stream.getVideoTracks().length > 0);
-        setHasAudio(stream.getAudioTracks().length > 0);
+        setHasAudio(liveAudioTracks.length > 0);
         setCameraError(null);
+        if (liveAudioTracks.length === 0) {
+          showStudioToast('Microphone unavailable — tap Reconnect Mic in the MIC tab', 'warn');
+        }
 
         setupAudioMeter(stream);
 
@@ -1466,7 +1523,7 @@ export default function StudioPage() {
         cameraLockRef.current = false;
       }
     },
-    [settings.targetResolution, settings.enableReplayBuffer, setupAudioMeter]
+    [settings.targetResolution, settings.enableReplayBuffer, setupAudioMeter, micVolume, showStudioToast]
   );
 
   const hasInitiatedCamera = useRef(false);
@@ -1568,12 +1625,18 @@ export default function StudioPage() {
           track.enabled = !next;
         });
       }
+      compositorRef.current?.setMicGain(micVolume, next);
       if (next) {
         setAudioLevel(0);
       }
       return next;
     });
-  }, []);
+  }, [micVolume]);
+
+  // Keep compositor mic gain node synchronized with the Input Gain fader and mute state
+  useEffect(() => {
+    compositorRef.current?.setMicGain(micVolume, micMuted);
+  }, [micVolume, micMuted]);
 
   // Screen Share Toggle
   const handleToggleScreenShare = useCallback(async () => {
@@ -2511,6 +2574,67 @@ export default function StudioPage() {
     guestHostRef.current?.setOnAirStatus(guestDisplayMode);
   }, [guestDisplayMode, guestAudioMuted, guestInfo, guestStream]);
 
+  // Remote Guest RMS Audio Level Meter so host verifies guest mic even when Hear OFF
+  useEffect(() => {
+    if (guestMeterTimerRef.current) {
+      clearInterval(guestMeterTimerRef.current);
+      guestMeterTimerRef.current = null;
+    }
+    if (guestAudioCtxRef.current && guestAudioCtxRef.current.state !== 'closed') {
+      guestAudioCtxRef.current.close().catch(() => {});
+      guestAudioCtxRef.current = null;
+    }
+    if (!guestStream || guestStream.getAudioTracks().filter((t) => t.readyState === 'live').length === 0) {
+      setGuestAudioLevel(0);
+      return;
+    }
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      ctx.resume().catch(() => {});
+      guestAudioCtxRef.current = ctx;
+
+      const src = ctx.createMediaStreamSource(guestStream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+
+      const samples = new Uint8Array(analyser.fftSize);
+      let lastLvl = -1;
+      guestMeterTimerRef.current = setInterval(() => {
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+          return;
+        }
+        analyser.getByteTimeDomainData(samples);
+        let sumSq = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const norm = (samples[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / samples.length);
+        const level = Math.min(100, Math.round(rms * 340));
+        if (Math.abs(level - lastLvl) >= 3 || (level === 0 && lastLvl > 0)) {
+          lastLvl = level;
+          setGuestAudioLevel(level);
+        }
+      }, 150);
+    } catch {}
+
+    return () => {
+      if (guestMeterTimerRef.current) {
+        clearInterval(guestMeterTimerRef.current);
+        guestMeterTimerRef.current = null;
+      }
+      if (guestAudioCtxRef.current && guestAudioCtxRef.current.state !== 'closed') {
+        guestAudioCtxRef.current.close().catch(() => {});
+        guestAudioCtxRef.current = null;
+      }
+    };
+  }, [guestStream]);
+
   const handleChangeGuestMode = useCallback(
     (mode: GuestDisplayMode) => {
       setGuestDisplayMode(mode);
@@ -2652,12 +2776,23 @@ export default function StudioPage() {
 
   const handleChangeMicVolume = (v: number) => {
     setMicVolume(v);
+    compositorRef.current?.setMicGain(v, v === 0 ? true : micMuted);
     if (v === 0 && !micMuted) {
       handleToggleMicMute();
     } else if (v > 0 && micMuted) {
       handleToggleMicMute();
     }
   };
+
+  const handleRetryMic = useCallback(() => {
+    cameraLockRef.current = false;
+    startCamera(
+      facingModeRef.current,
+      selectedVideoDeviceIdRef.current || undefined,
+      selectedAudioDeviceIdRef.current || undefined
+    );
+    showStudioToast('Reconnecting microphone...', 'info');
+  }, [startCamera, showStudioToast]);
 
   const renderStudioInspectorBody = () => (
     <CourtInspector
@@ -2732,10 +2867,13 @@ export default function StudioPage() {
       brandKit={brandKit}
       onUpdateBrandKit={handleUpdateBrandKit}
       audioLevel={audioLevel}
+      hasAudio={hasAudio}
       micVolume={micVolume}
       micMuted={micMuted}
       onChangeMicVolume={handleChangeMicVolume}
       onToggleMicMute={handleToggleMicMute}
+      onRetryMic={handleRetryMic}
+      guestAudioLevel={guestAudioLevel}
       onTriggerInstantReplay={handleTriggerInstantReplay}
       recordingState={recordingState}
       onDownloadRecording={handleDownloadRecording}

@@ -20,6 +20,9 @@ export class VideoCompositor {
 
   private videoElement: HTMLVideoElement | null = null;
   private screenShareElement: HTMLVideoElement | null = null;
+  private hostMicStream: MediaStream | null = null;
+  private micVolumePercent: number = 100;
+  private isMicMuted: boolean = false;
   private guestVideoElement: HTMLVideoElement | null = null;
   private guestMediaStream: MediaStream | null = null;
   private guestAudioSourceNode: MediaStreamAudioSourceNode | null = null;
@@ -297,6 +300,52 @@ export class VideoCompositor {
     this.screenShareElement = video;
   }
 
+  public setMicSource(stream: MediaStream | null) {
+    this.hostMicStream = stream;
+    this.reconnectHostMicNode();
+  }
+
+  public resumeAudio() {
+    if (this.audioContext && this.audioContext.state === 'suspended') {
+      this.audioContext.resume().catch(() => {});
+    }
+  }
+
+  private reconnectHostMicNode() {
+    if (this.audioSourceNode) {
+      try {
+        this.audioSourceNode.disconnect();
+      } catch {}
+      this.audioSourceNode = null;
+    }
+    if (!this.audioContext || !this.audioDestinationNode) return;
+    if (!this.micGainNode) {
+      this.micGainNode = this.audioContext.createGain();
+      this.micGainNode.connect(this.audioDestinationNode);
+    }
+    const targetGain = this.isMicMuted
+      ? 0
+      : Math.max(0, Math.min(2, this.micVolumePercent / 100));
+    try {
+      this.micGainNode.gain.setTargetAtTime(targetGain, this.audioContext.currentTime, 0.02);
+    } catch {
+      this.micGainNode.gain.value = targetGain;
+    }
+    const hasLiveAudio = Boolean(
+      this.hostMicStream &&
+        this.hostMicStream.getAudioTracks().some((t) => t.readyState === 'live')
+    );
+    if (hasLiveAudio && this.hostMicStream) {
+      try {
+        const micSrc = this.audioContext.createMediaStreamSource(this.hostMicStream);
+        micSrc.connect(this.micGainNode);
+        this.audioSourceNode = micSrc;
+      } catch (err) {
+        console.warn('Host mic Web Audio mix connect failed:', err);
+      }
+    }
+  }
+
   public setGuestSource(video: HTMLVideoElement | null, stream: MediaStream | null = null) {
     this.guestVideoElement = video;
     this.guestMediaStream = stream;
@@ -431,9 +480,15 @@ export class VideoCompositor {
   }
 
   public setMicGain(volumePercent: number, muted: boolean) {
+    this.micVolumePercent = Number.isFinite(volumePercent) ? volumePercent : 100;
+    this.isMicMuted = muted;
     if (this.micGainNode && this.audioContext) {
-      const target = muted ? 0 : Math.max(0, Math.min(2, volumePercent / 100));
-      this.micGainNode.gain.setValueAtTime(target, this.audioContext.currentTime);
+      const target = muted ? 0 : Math.max(0, Math.min(2, this.micVolumePercent / 100));
+      try {
+        this.micGainNode.gain.setTargetAtTime(target, this.audioContext.currentTime, 0.02);
+      } catch {
+        this.micGainNode.gain.value = target;
+      }
     }
   }
 
@@ -514,11 +569,19 @@ export class VideoCompositor {
   }
 
   public getCompositeStream(micStream?: MediaStream | null): MediaStream {
-    // If previous compositeStream tracks are still active and have audio, reuse
+    if (micStream !== undefined) {
+      this.hostMicStream = micStream;
+    }
+
+    // If previous compositeStream tracks are still active and have audio, reuse and keep nodes synced
     if (this.compositeStream) {
       const vTrack = this.compositeStream.getVideoTracks()[0];
       const aTrack = this.compositeStream.getAudioTracks()[0];
       if (vTrack && vTrack.readyState === 'live' && aTrack && aTrack.readyState === 'live') {
+        this.resumeAudio();
+        this.reconnectHostMicNode();
+        this.reconnectGuestAudioNode();
+        this.updateGuestAudioGain();
         return this.compositeStream;
       }
     }
@@ -560,23 +623,7 @@ export class VideoCompositor {
         osc.start();
       }
 
-      if (this.audioSourceNode) {
-        try {
-          this.audioSourceNode.disconnect();
-        } catch {}
-        this.audioSourceNode = null;
-      }
-      if (!this.micGainNode) {
-        this.micGainNode = ctx.createGain();
-        this.micGainNode.gain.value = 1;
-        this.micGainNode.connect(this.audioDestinationNode);
-      }
-      if (micStream && micStream.getAudioTracks().length > 0) {
-        const micSrc = ctx.createMediaStreamSource(micStream);
-        micSrc.connect(this.micGainNode);
-        this.audioSourceNode = micSrc;
-      }
-
+      this.reconnectHostMicNode();
       this.reconnectGuestAudioNode();
       this.updateGuestAudioGain();
 
