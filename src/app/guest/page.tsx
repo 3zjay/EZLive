@@ -14,6 +14,8 @@ import {
   Wifi,
   WifiOff,
   AlertTriangle,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   GuestClientSession,
@@ -22,12 +24,17 @@ import {
   sanitizeGuestRoomId,
 } from '@/services/guestRtc';
 
+const METER_SEGMENTS = 14;
+
 export default function GuestJoinPage() {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const selfVideoRef = useRef<HTMLVideoElement | null>(null);
+  const hostVideoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const sessionRef = useRef<GuestClientSession | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const meterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const meterSegRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const meterPctRef = useRef<HTMLSpanElement | null>(null);
 
   const [roomId, setRoomId] = useState('hoopculture_court1');
   const [guestName, setGuestName] = useState('Sideline Reporter');
@@ -38,9 +45,14 @@ export default function GuestJoinPage() {
   const [isMuted, setIsMuted] = useState(false);
   const [isVideoOff, setIsVideoOff] = useState(false);
   const [hasMic, setHasMic] = useState(false);
-  const [micLevel, setMicLevel] = useState(0);
   const [mediaReady, setMediaReady] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+
+  // Two-way Host Video/Audio state
+  const [hostStream, setHostStream] = useState<MediaStream | null>(null);
+  const [isHostAudioMuted, setIsHostAudioMuted] = useState(false);
+  const [hostAudioBlocked, setHostAudioBlocked] = useState(false);
+  const [swapPreview, setSwapPreview] = useState(false);
 
   const [joined, setJoined] = useState(false);
   const joinedRef = useRef(false);
@@ -75,11 +87,17 @@ export default function GuestJoinPage() {
     }
   }, []);
 
-  // Unlock AudioContext on first user interaction (iOS Safari / Android Chrome)
+  // Unlock AudioContext & host video autoplay on first user gesture (iOS Safari / Android Chrome)
   useEffect(() => {
     const unlock = () => {
       if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
         audioCtxRef.current.resume().catch(() => {});
+      }
+      if (hostVideoRef.current && hostVideoRef.current.srcObject) {
+        hostVideoRef.current
+          .play()
+          .then(() => setHostAudioBlocked(false))
+          .catch(() => {});
       }
     };
     window.addEventListener('pointerdown', unlock, { passive: true });
@@ -90,68 +108,99 @@ export default function GuestJoinPage() {
     };
   }, []);
 
-  // RMS Time-Domain Mic VU Meter so guests can confirm their mic is live
-  const setupMicMeter = useCallback((stream: MediaStream) => {
-    if (meterTimerRef.current) {
-      clearInterval(meterTimerRef.current);
-      meterTimerRef.current = null;
+  // Attach incoming Host live camera/mic stream to the persistent host <video>
+  useEffect(() => {
+    const el = hostVideoRef.current;
+    if (!el) return;
+    if (hostStream) {
+      if (el.srcObject !== hostStream) {
+        el.srcObject = hostStream;
+      }
+      el.play()
+        .then(() => setHostAudioBlocked(false))
+        .catch(() => setHostAudioBlocked(true));
+    } else {
+      el.srcObject = null;
+      setHostAudioBlocked(false);
     }
-    if (audioCtxRef.current) {
-      audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
-    }
-    const liveAudio = stream.getAudioTracks().some((t) => t.readyState === 'live');
-    setHasMic(liveAudio);
-    if (!liveAudio) {
-      setMicLevel(0);
-      return;
-    }
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      ctx.resume().catch(() => {});
-      audioCtxRef.current = ctx;
+  }, [hostStream]);
 
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-
-      const samples = new Uint8Array(analyser.fftSize);
-      let lastLvl = -1;
-      meterTimerRef.current = setInterval(() => {
-        if (isMutedRef.current) {
-          if (lastLvl !== 0) {
-            lastLvl = 0;
-            setMicLevel(0);
-          }
-          return;
-        }
-        if (ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-          return;
-        }
-        analyser.getByteTimeDomainData(samples);
-        let sumSq = 0;
-        for (let i = 0; i < samples.length; i++) {
-          const norm = (samples[i] - 128) / 128;
-          sumSq += norm * norm;
-        }
-        const rms = Math.sqrt(sumSq / samples.length);
-        const level = Math.min(100, Math.round(rms * 340));
-        if (Math.abs(level - lastLvl) >= 3 || (level === 0 && lastLvl > 0)) {
-          lastLvl = level;
-          setMicLevel(level);
-        }
-      }, 120);
-    } catch (err) {
-      console.warn('[GuestGreenroom] Mic meter setup warning:', err);
+  // Zero-re-render DOM-ref RMS Mic VU Meter
+  const paintMeter = useCallback((pct: number) => {
+    const litCount = Math.round((pct / 100) * METER_SEGMENTS);
+    for (let i = 0; i < METER_SEGMENTS; i++) {
+      const seg = meterSegRefs.current[i];
+      if (!seg) continue;
+      if (i >= litCount) {
+        seg.style.backgroundColor = '#231912';
+      } else if (i >= 11) {
+        seg.style.backgroundColor = '#f43f5e';
+      } else if (i >= 8) {
+        seg.style.backgroundColor = '#e8430a';
+      } else if (i >= 5) {
+        seg.style.backgroundColor = '#fbbf24';
+      } else {
+        seg.style.backgroundColor = '#34d399';
+      }
+    }
+    if (meterPctRef.current) {
+      meterPctRef.current.textContent = `${pct}%`;
     }
   }, []);
 
-  // Watch studio room online/on-air meta live via Firebase RTDB
+  const setupMicMeter = useCallback(
+    (stream: MediaStream) => {
+      if (meterTimerRef.current) {
+        clearInterval(meterTimerRef.current);
+        meterTimerRef.current = null;
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+      const liveAudio = stream.getAudioTracks().some((t) => t.readyState === 'live');
+      setHasMic(liveAudio);
+      if (!liveAudio) {
+        paintMeter(0);
+        return;
+      }
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        ctx.resume().catch(() => {});
+        audioCtxRef.current = ctx;
+
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+
+        const samples = new Uint8Array(analyser.fftSize);
+        meterTimerRef.current = setInterval(() => {
+          if (isMutedRef.current) {
+            paintMeter(0);
+            return;
+          }
+          if (ctx.state !== 'running') return;
+          analyser.getByteTimeDomainData(samples);
+          let sumSq = 0;
+          for (let i = 0; i < samples.length; i++) {
+            const norm = (samples[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / samples.length);
+          paintMeter(Math.min(100, Math.round(rms * 340)));
+        }, 100);
+      } catch (err) {
+        console.warn('[GuestGreenroom] Mic meter setup warning:', err);
+      }
+    },
+    [paintMeter]
+  );
+
+  // Watch studio room online/on-air meta and receive live Host video/audio stream
   useEffect(() => {
     const cleanRoom = sanitizeGuestRoomId(roomId);
     const client = new GuestClientSession(cleanRoom, {
@@ -161,6 +210,9 @@ export default function GuestJoinPage() {
       },
       onHostMetaChange: (meta) => {
         setHostMeta(meta);
+      },
+      onHostStream: (stream) => {
+        setHostStream(stream);
       },
     });
     client.watchRoom();
@@ -242,8 +294,9 @@ export default function GuestJoinPage() {
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
       streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
+      if (selfVideoRef.current) {
+        selfVideoRef.current.srcObject = stream;
+        selfVideoRef.current.play().catch(() => {});
       }
 
       setupMicMeter(stream);
@@ -278,8 +331,9 @@ export default function GuestJoinPage() {
 
       const combined = new MediaStream([newVideoTrack, ...existingAudioTracks]);
       streamRef.current = combined;
-      if (videoRef.current) {
-        videoRef.current.srcObject = combined;
+      if (selfVideoRef.current) {
+        selfVideoRef.current.srcObject = combined;
+        selfVideoRef.current.play().catch(() => {});
       }
       setMediaReady(true);
     } catch (err) {
@@ -288,7 +342,6 @@ export default function GuestJoinPage() {
     }
   }, []);
 
-  // Switch microphone input cleanly (works both before and during a live WebRTC call)
   const switchMicrophone = useCallback(
     async (audioDevId: string) => {
       setSelectedAudioId(audioDevId);
@@ -316,8 +369,8 @@ export default function GuestJoinPage() {
 
         const combined = new MediaStream([...existingVideoTracks, newAudioTrack]);
         streamRef.current = combined;
-        if (videoRef.current) {
-          videoRef.current.srcObject = combined;
+        if (selfVideoRef.current) {
+          selfVideoRef.current.srcObject = combined;
         }
         setupMicMeter(combined);
         await refreshDevices();
@@ -341,7 +394,7 @@ export default function GuestJoinPage() {
         clearInterval(meterTimerRef.current);
         meterTimerRef.current = null;
       }
-      if (audioCtxRef.current) {
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
         audioCtxRef.current.close().catch(() => {});
         audioCtxRef.current = null;
       }
@@ -356,7 +409,7 @@ export default function GuestJoinPage() {
     audioCtxRef.current?.resume().catch(() => {});
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
-    if (nextMuted) setMicLevel(0);
+    if (nextMuted) paintMeter(0);
     streamRef.current?.getAudioTracks().forEach((track) => {
       track.enabled = !nextMuted;
     });
@@ -405,8 +458,17 @@ export default function GuestJoinPage() {
     setJoined(false);
     setConnState('idle');
     setConnError(null);
+    setHostStream(null);
+    setSwapPreview(false);
     await sessionRef.current?.leave();
   };
+
+  const hasHostVideo = Boolean(
+    joined && hostStream && hostStream.getVideoTracks().some((t) => t.readyState === 'live')
+  );
+  const showHostMain = hasHostVideo && !swapPreview;
+  const showSelfPip = hasHostVideo && !swapPreview;
+  const showHostPip = hasHostVideo && swapPreview;
 
   const statusPill = (() => {
     if (joined && hostMeta.guestOnAir && connState === 'connected') {
@@ -450,9 +512,6 @@ export default function GuestJoinPage() {
     };
   })();
 
-  const meterSegments = 14;
-  const activeSegments = isMuted || !hasMic ? 0 : Math.round((micLevel / 100) * meterSegments);
-
   return (
     <div className="min-h-[100dvh] bg-[#080605] text-[#f2ede8] flex flex-col items-center justify-center p-4 font-sans select-none">
       <div className="w-full max-w-lg bg-[#140f0b] border border-[#3a2818] border-t-[3px] border-t-[#e8430a] rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col items-center text-center space-y-4">
@@ -487,26 +546,49 @@ export default function GuestJoinPage() {
           </div>
         </div>
 
-        {/* Camera Preview */}
-        <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden border border-[#3a2818] shadow-inner flex items-center justify-center">
+        {/* Two-Way Live Video Stage (both <video> elements stay stably mounted to prevent freezing) */}
+        <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden border border-[#3a2818] shadow-inner">
+          {/* Studio Host Video */}
           <video
-            ref={videoRef}
+            ref={hostVideoRef}
+            autoPlay
+            playsInline
+            muted={isHostAudioMuted}
+            onClick={() => showHostPip && setSwapPreview(false)}
+            className={`object-cover transition-all duration-150 ${
+              showHostMain
+                ? 'absolute inset-0 w-full h-full z-10'
+                : showHostPip
+                  ? 'absolute bottom-2.5 right-2.5 w-32 sm:w-40 aspect-video rounded-xl border-2 border-[#fbbf24]/85 shadow-2xl z-30 cursor-pointer'
+                  : 'absolute inset-0 w-full h-full opacity-0 pointer-events-none z-0'
+            }`}
+          />
+
+          {/* Guest Self-View Video */}
+          <video
+            ref={selfVideoRef}
             autoPlay
             playsInline
             muted
-            className={`w-full h-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''} ${
-              isVideoOff ? 'hidden' : ''
+            onClick={() => showSelfPip && setSwapPreview(true)}
+            className={`object-cover transition-all duration-150 ${facingMode === 'user' ? 'scale-x-[-1]' : ''} ${
+              isVideoOff
+                ? 'opacity-0 pointer-events-none'
+                : showSelfPip
+                  ? 'absolute bottom-2.5 right-2.5 w-32 sm:w-40 aspect-video rounded-xl border-2 border-[#fbbf24]/85 shadow-2xl z-30 cursor-pointer'
+                  : 'absolute inset-0 w-full h-full z-10'
             }`}
           />
-          {isVideoOff && (
-            <div className="flex flex-col items-center gap-1.5 text-slate-400">
+
+          {isVideoOff && !showHostMain && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1.5 text-slate-400">
               <VideoOff size={28} />
               <span className="font-bold text-xs uppercase tracking-wider">Camera Muted</span>
             </div>
           )}
 
           {mediaError && (
-            <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center p-4 gap-2 text-center">
+            <div className="absolute inset-0 z-40 bg-black/90 flex flex-col items-center justify-center p-4 gap-2 text-center">
               <AlertTriangle size={24} className="text-[#fbbf24]" />
               <p className="text-xs text-[#f2ede8] font-semibold">{mediaError}</p>
               <button
@@ -519,54 +601,86 @@ export default function GuestJoinPage() {
             </div>
           )}
 
-          {/* Status Badge */}
+          {/* Top-Left Live Status Badge */}
           <div
-            className={`absolute top-3 left-3 backdrop-blur-md px-3 py-1 rounded-full border flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider ${statusPill.cls}`}
+            className={`absolute top-2.5 left-2.5 z-30 backdrop-blur-md px-3 py-1 rounded-full border flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider ${statusPill.cls}`}
           >
             <span className={`w-2 h-2 rounded-full ${statusPill.dotCls}`} />
             <span>{statusPill.label}</span>
           </div>
 
-          {(!hasMic || isMuted) && !isVideoOff && (
-            <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-rose-600/90 text-white text-[10px] font-bold flex items-center gap-1">
+          {/* Host Live Tag */}
+          {hasHostVideo && (
+            <div className="absolute top-2.5 right-2.5 z-30 px-2.5 py-0.5 rounded-full bg-black/75 border border-white/15 text-[9.5px] font-mono font-bold text-[#fbbf24]">
+              {showHostMain ? 'STUDIO HOST • LIVE' : 'TAP PIP TO SWAP'}
+            </div>
+          )}
+
+          {/* Tap-to-Hear / Mute Host Audio Pill */}
+          {joined && hostStream && (
+            <button
+              type="button"
+              onClick={() => {
+                if (hostAudioBlocked && hostVideoRef.current) {
+                  setIsHostAudioMuted(false);
+                  hostVideoRef.current
+                    .play()
+                    .then(() => setHostAudioBlocked(false))
+                    .catch(() => {});
+                  return;
+                }
+                setIsHostAudioMuted((v) => !v);
+              }}
+              className={`absolute bottom-2.5 left-2.5 z-30 px-2.5 py-1 rounded-full border text-[10px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                hostAudioBlocked
+                  ? 'bg-[#e8430a] border-[#fbbf24] text-white animate-pulse'
+                  : isHostAudioMuted
+                    ? 'bg-rose-600/90 border-rose-400 text-white'
+                    : 'bg-black/80 border-emerald-500/60 text-emerald-300'
+              }`}
+            >
+              {isHostAudioMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+              <span>
+                {hostAudioBlocked
+                  ? 'Tap to Hear Host'
+                  : isHostAudioMuted
+                    ? 'Host Muted'
+                    : 'Hearing Host'}
+              </span>
+            </button>
+          )}
+
+          {(!hasMic || isMuted) && !isVideoOff && !hasHostVideo && (
+            <div className="absolute bottom-2.5 right-2.5 z-30 px-2.5 py-1 rounded-full bg-rose-600/90 text-white text-[10px] font-bold flex items-center gap-1">
               <MicOff size={11} />
               <span>{!hasMic ? 'No Mic' : 'Mic Muted'}</span>
             </div>
           )}
         </div>
 
-        {/* Live RMS Mic Level Meter */}
+        {/* Zero-Re-Render Live RMS Mic Level Meter */}
         <div className="w-full px-3 py-2 rounded-xl bg-[#0b0806] border border-[#2c2018] flex items-center gap-2.5">
           <span
             className={`text-[10px] font-mono font-black uppercase tracking-wider shrink-0 ${
-              !hasMic
-                ? 'text-rose-400'
-                : isMuted
-                  ? 'text-[#d6cbbd]/50'
-                  : micLevel > 5
-                    ? 'text-emerald-400'
-                    : 'text-[#fbbf24]/80'
+              !hasMic ? 'text-rose-400' : isMuted ? 'text-[#d6cbbd]/50' : 'text-emerald-400'
             }`}
           >
             {!hasMic ? 'NO MIC' : isMuted ? 'MUTED' : 'MIC LIVE'}
           </span>
           <div
             className="flex-1 grid gap-1"
-            style={{ gridTemplateColumns: `repeat(${meterSegments}, minmax(0, 1fr))` }}
+            style={{ gridTemplateColumns: `repeat(${METER_SEGMENTS}, minmax(0, 1fr))` }}
           >
-            {Array.from({ length: meterSegments }).map((_, idx) => {
-              const lit = idx < activeSegments;
-              const cls = !lit
-                ? 'bg-[#231912]'
-                : idx >= 11
-                  ? 'bg-rose-500'
-                  : idx >= 8
-                    ? 'bg-[#e8430a]'
-                    : idx >= 5
-                      ? 'bg-[#fbbf24]'
-                      : 'bg-emerald-400';
-              return <div key={idx} className={`h-2.5 rounded-[2px] transition-colors duration-75 ${cls}`} />;
-            })}
+            {Array.from({ length: METER_SEGMENTS }).map((_, idx) => (
+              <div
+                key={idx}
+                ref={(el) => {
+                  meterSegRefs.current[idx] = el;
+                }}
+                className="h-2.5 rounded-[2px] transition-colors duration-75"
+                style={{ backgroundColor: '#231912' }}
+              />
+            ))}
           </div>
           {!hasMic ? (
             <button
@@ -577,8 +691,8 @@ export default function GuestJoinPage() {
               Retry
             </button>
           ) : (
-            <span className="text-[10px] font-mono text-[#d6cbbd]/60 w-7 text-right shrink-0">
-              {isMuted ? 0 : micLevel}%
+            <span ref={meterPctRef} className="text-[10px] font-mono text-[#d6cbbd]/60 w-7 text-right shrink-0">
+              0%
             </span>
           )}
         </div>
@@ -621,7 +735,7 @@ export default function GuestJoinPage() {
           </button>
         </div>
 
-        {/* Optional Mic Picker when multiple microphones exist (e.g. Bluetooth / Lav Mic) */}
+        {/* Optional Mic Picker when multiple microphones exist */}
         {audioDevices.length > 1 && (
           <div className="w-full text-left">
             <label className="block text-[10px] font-bold text-[#d6cbbd]/65 uppercase mb-1">
@@ -737,7 +851,7 @@ export default function GuestJoinPage() {
                   {hostMeta.guestOnAir && connState === 'connected'
                     ? `${guestName} • ${hostMeta.guestMode.toUpperCase()} view on broadcast`
                     : connState === 'connected'
-                      ? `Waiting for studio host to bring ${guestName} live.`
+                      ? `Two-way live call active • Waiting for host to go live.`
                       : hostMeta.hostOnline
                         ? 'Negotiating direct camera link with studio host...'
                         : 'Open EZLive Studio on the host device to finish connecting.'}

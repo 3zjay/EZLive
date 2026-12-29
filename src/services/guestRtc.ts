@@ -99,6 +99,7 @@ export class GuestHostSession {
     stream: MediaStream | null,
     info: GuestParticipantInfo | null
   ) => void;
+  private getHostStream?: () => MediaStream | null;
 
   private pc: RTCPeerConnection | null = null;
   private remoteStream: MediaStream | null = null;
@@ -121,11 +122,13 @@ export class GuestHostSession {
         stream: MediaStream | null,
         info: GuestParticipantInfo | null
       ) => void;
+      getHostStream?: () => MediaStream | null;
     }
   ) {
     this.roomId = sanitizeGuestRoomId(roomId);
     this.onStateChange = callbacks.onStateChange;
     this.onRemoteStream = callbacks.onRemoteStream;
+    this.getHostStream = callbacks.getHostStream;
   }
 
   private get basePath(): string {
@@ -224,6 +227,18 @@ export class GuestHostSession {
     const inboundStream = new MediaStream();
     this.remoteStream = inboundStream;
 
+    // Send Host camera + mic back to Guest for a true two-way live call
+    const hostStream = this.getHostStream?.() || null;
+    if (hostStream) {
+      hostStream.getTracks().forEach((track) => {
+        if (track.readyState === 'live') {
+          try {
+            pc.addTrack(track, hostStream);
+          } catch {}
+        }
+      });
+    }
+
     const pendingCandidates: RTCIceCandidateInit[] = [];
     let remoteDescSet = false;
 
@@ -319,6 +334,25 @@ export class GuestHostSession {
     }).catch(() => {});
   }
 
+  public async replaceHostStream(stream: MediaStream | null): Promise<void> {
+    if (!this.pc || !stream) return;
+    const senders = this.pc.getSenders();
+    const newVideo = stream.getVideoTracks().find((t) => t.readyState === 'live');
+    const newAudio = stream.getAudioTracks().find((t) => t.readyState === 'live');
+    const videoSender = senders.find((s) => s.track?.kind === 'video');
+    const audioSender = senders.find((s) => s.track?.kind === 'audio');
+    try {
+      if (newVideo && videoSender) {
+        await videoSender.replaceTrack(newVideo);
+      }
+      if (newAudio && audioSender) {
+        await audioSender.replaceTrack(newAudio);
+      }
+    } catch (err) {
+      console.warn('[GuestHostSession] replaceHostStream warning:', err);
+    }
+  }
+
   public async kickGuest(): Promise<void> {
     const oldSessionId = this.activeSessionId;
     this.teardownPeer();
@@ -381,6 +415,7 @@ export class GuestClientSession {
   public readonly roomId: string;
   private onStateChange: (state: GuestConnectionState, errorMsg?: string) => void;
   private onHostMetaChange: (meta: GuestRoomMeta) => void;
+  private onHostStream?: (stream: MediaStream | null) => void;
 
   private pc: RTCPeerConnection | null = null;
   private sessionId: string | null = null;
@@ -394,11 +429,13 @@ export class GuestClientSession {
     callbacks: {
       onStateChange: (state: GuestConnectionState, errorMsg?: string) => void;
       onHostMetaChange: (meta: GuestRoomMeta) => void;
+      onHostStream?: (stream: MediaStream | null) => void;
     }
   ) {
     this.roomId = sanitizeGuestRoomId(roomId);
     this.onStateChange = callbacks.onStateChange;
     this.onHostMetaChange = callbacks.onHostMetaChange;
+    this.onHostStream = callbacks.onHostStream;
   }
 
   private get basePath(): string {
@@ -433,6 +470,23 @@ export class GuestClientSession {
 
     const pc = new RTCPeerConnection(RTC_CONFIG);
     this.pc = pc;
+    const inboundHostStream = new MediaStream();
+
+    pc.ontrack = (event) => {
+      if (this.destroyed || this.pc !== pc) return;
+      if (event.streams && event.streams[0]) {
+        event.streams[0].getTracks().forEach((track) => {
+          if (!inboundHostStream.getTracks().some((t) => t.id === track.id)) {
+            inboundHostStream.addTrack(track);
+          }
+        });
+      } else if (event.track) {
+        if (!inboundHostStream.getTracks().some((t) => t.id === event.track.id)) {
+          inboundHostStream.addTrack(event.track);
+        }
+      }
+      this.onHostStream?.(new MediaStream(inboundHostStream.getTracks()));
+    };
 
     stream.getTracks().forEach((track) => {
       pc.addTrack(track, stream);
@@ -455,6 +509,7 @@ export class GuestClientSession {
       if (cs === 'connected' || ics === 'connected' || ics === 'completed') {
         this.onStateChange('connected');
       } else if (cs === 'failed' || cs === 'closed' || ics === 'failed' || ics === 'closed') {
+        this.onHostStream?.(null);
         this.onStateChange('disconnected', 'Connection dropped. Tap Reconnect.');
       } else if (cs === 'connecting' || ics === 'checking') {
         this.onStateChange('connecting');
@@ -468,8 +523,8 @@ export class GuestClientSession {
     } catch {}
 
     const offer = await pc.createOffer({
-      offerToReceiveAudio: false,
-      offerToReceiveVideo: false,
+      offerToReceiveAudio: true,
+      offerToReceiveVideo: true,
     });
     await pc.setLocalDescription(offer);
 
@@ -557,6 +612,7 @@ export class GuestClientSession {
     }
     if (this.pc) {
       try {
+        this.pc.ontrack = null;
         this.pc.onicecandidate = null;
         this.pc.onconnectionstatechange = null;
         this.pc.oniceconnectionstatechange = null;
@@ -564,6 +620,7 @@ export class GuestClientSession {
       } catch {}
       this.pc = null;
     }
+    this.onHostStream?.(null);
 
     if (oldSessionId) {
       try {

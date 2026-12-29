@@ -352,11 +352,112 @@ const RackModule: React.FC<{ title: string; rightSlot?: React.ReactNode; childre
   </section>
 );
 
-/* Original Hoop Culture 16-Segment Broadcast LED VU Console */
+/* Zero-re-render DOM-ref-driven RMS Audio Level Bar */
+const LiveStreamMeterBar: React.FC<{
+  stream?: MediaStream | null;
+  muted?: boolean;
+  label: string;
+  heightClass?: string;
+}> = ({ stream, muted = false, label, heightClass = 'h-2' }) => {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const pctRef = useRef<HTMLSpanElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
+  const hasLiveAudio = Boolean(stream?.getAudioTracks().some((t) => t.readyState === 'live'));
+
+  React.useEffect(() => {
+    const setVisual = (pct: number) => {
+      if (barRef.current) {
+        barRef.current.style.width = `${pct}%`;
+        barRef.current.style.background =
+          pct > 82 ? '#f43f5e' : pct > 55 ? '#fbbf24' : '#34d399';
+      }
+      if (pctRef.current) {
+        pctRef.current.textContent = `${pct}%`;
+      }
+    };
+
+    if (!stream || !hasLiveAudio || muted) {
+      setVisual(0);
+      return;
+    }
+
+    let ctx: AudioContext | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let unlock: (() => void) | null = null;
+
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      ctx = new AudioCtx();
+      ctx.resume().catch(() => {});
+
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+
+      unlock = () => {
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      };
+      window.addEventListener('pointerdown', unlock, { passive: true });
+
+      timer = setInterval(() => {
+        if (!ctx || ctx.state !== 'running') return;
+        analyser.getByteTimeDomainData(samples);
+        let sumSq = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const norm = (samples[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / samples.length);
+        const pct = Math.min(100, Math.round(rms * 340));
+        setVisual(pct);
+      }, 100);
+    } catch {}
+
+    return () => {
+      if (timer) clearInterval(timer);
+      if (unlock) window.removeEventListener('pointerdown', unlock);
+      if (ctx && ctx.state !== 'closed') ctx.close().catch(() => {});
+    };
+  }, [stream, hasLiveAudio, muted]);
+
+  return (
+    <div className="px-2 py-1.5 rounded-lg bg-[#0b0806] border border-[#2c2018] flex items-center gap-2">
+      <span
+        ref={labelRef}
+        className={`text-[9px] font-mono font-black uppercase shrink-0 ${
+          !hasLiveAudio
+            ? 'text-rose-400'
+            : muted
+              ? 'text-[#d6cbbd]/45'
+              : 'text-emerald-400'
+        }`}
+      >
+        {!hasLiveAudio ? 'NO AUDIO' : muted ? 'MUTED' : label}
+      </span>
+      <div className={`flex-1 ${heightClass} rounded-full bg-[#231912] overflow-hidden`}>
+        <div
+          ref={barRef}
+          className="h-full rounded-full transition-[width] duration-75"
+          style={{ width: '0%', background: '#34d399' }}
+        />
+      </div>
+      <span ref={pctRef} className="text-[9px] font-mono text-[#d6cbbd]/60 w-7 text-right shrink-0">
+        0%
+      </span>
+    </div>
+  );
+};
+
+/* Original Hoop Culture 16-Segment Broadcast LED VU Console (Zero-Re-Render DOM Ref Updates) */
 const LED_SEGMENTS = 16;
 
 interface CourtAudioVuConsoleProps {
-  level: number;
+  level?: number;
+  stream?: MediaStream | null;
   volume: number;
   muted: boolean;
   onChangeVolume: (next: number) => void;
@@ -364,28 +465,114 @@ interface CourtAudioVuConsoleProps {
 }
 
 const CourtAudioVuConsole: React.FC<CourtAudioVuConsoleProps> = ({
-  level,
+  stream,
   volume,
   muted,
   onChangeVolume,
   onToggleMute,
 }) => {
-  const effectiveLevel = muted ? 0 : Math.min(100, Math.round(level * Math.max(0.2, volume / 100)));
-  const activeCount = muted ? 0 : Math.round((effectiveLevel / 100) * LED_SEGMENTS);
+  const segRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const statusRef = useRef<HTMLDivElement | null>(null);
+  const volumeRef = useRef(volume);
+  const mutedRef = useRef(muted);
+  React.useEffect(() => {
+    volumeRef.current = volume;
+  }, [volume]);
+  React.useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
 
-  const getSegmentColor = (idx: number, isLit: boolean) => {
-    if (!isLit) return 'bg-[#2a2019]';
-    if (idx >= 13) return 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.65)]';
-    if (idx >= 10) return 'bg-[#e8430a] shadow-[0_0_6px_rgba(232,67,10,0.6)]';
-    if (idx >= 7) return 'bg-[#fbbf24] shadow-[0_0_5px_rgba(251,191,36,0.5)]';
-    return 'bg-emerald-400 shadow-[0_0_5px_rgba(52,211,153,0.45)]';
+  const paintSegments = (activeCount: number) => {
+    for (let i = 0; i < LED_SEGMENTS; i++) {
+      const el = segRefs.current[i];
+      if (!el) continue;
+      if (i >= activeCount) {
+        el.style.backgroundColor = '#2a2019';
+        el.style.boxShadow = 'none';
+      } else if (i >= 13) {
+        el.style.backgroundColor = '#f43f5e';
+        el.style.boxShadow = '0 0 6px rgba(244,63,94,0.65)';
+      } else if (i >= 10) {
+        el.style.backgroundColor = '#e8430a';
+        el.style.boxShadow = '0 0 6px rgba(232,67,10,0.6)';
+      } else if (i >= 7) {
+        el.style.backgroundColor = '#fbbf24';
+        el.style.boxShadow = '0 0 5px rgba(251,191,36,0.5)';
+      } else {
+        el.style.backgroundColor = '#34d399';
+        el.style.boxShadow = '0 0 5px rgba(52,211,153,0.45)';
+      }
+    }
   };
+
+  React.useEffect(() => {
+    const hasLive = Boolean(stream?.getAudioTracks().some((t) => t.readyState === 'live'));
+    if (!stream || !hasLive) {
+      paintSegments(0);
+      return;
+    }
+
+    let ctx: AudioContext | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let unlock: (() => void) | null = null;
+
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      ctx = new AudioCtx();
+      ctx.resume().catch(() => {});
+
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const dataArray = new Uint8Array(analyser.fftSize);
+
+      unlock = () => {
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      };
+      window.addEventListener('pointerdown', unlock, { passive: true });
+
+      timer = setInterval(() => {
+        if (mutedRef.current) {
+          paintSegments(0);
+          if (statusRef.current) statusRef.current.textContent = 'Signal Muted';
+          return;
+        }
+        if (!ctx || ctx.state !== 'running') return;
+        analyser.getByteTimeDomainData(dataArray);
+        let sumSq = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          const norm = (dataArray[i] - 128) / 128;
+          sumSq += norm * norm;
+        }
+        const rms = Math.sqrt(sumSq / dataArray.length);
+        const rawLevel = Math.min(100, Math.round(rms * 320));
+        const effectiveLevel = Math.min(
+          100,
+          Math.round(rawLevel * Math.max(0.2, volumeRef.current / 100))
+        );
+        const activeCount = Math.round((effectiveLevel / 100) * LED_SEGMENTS);
+        paintSegments(activeCount);
+        if (statusRef.current) {
+          statusRef.current.textContent = effectiveLevel > 82 ? 'Peak Hot' : 'Broadcast Ready';
+        }
+      }, 100);
+    } catch {}
+
+    return () => {
+      if (timer) clearInterval(timer);
+      if (unlock) window.removeEventListener('pointerdown', unlock);
+      if (ctx && ctx.state !== 'closed') ctx.close().catch(() => {});
+    };
+  }, [stream]);
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[11px] font-mono uppercase tracking-wider text-[#d6cbbd]/70">
-          {muted ? 'Signal Muted' : effectiveLevel > 82 ? 'Peak Hot' : 'Broadcast Ready'}
+        <div ref={statusRef} className="text-[11px] font-mono uppercase tracking-wider text-[#d6cbbd]/70">
+          {muted ? 'Signal Muted' : 'Broadcast Ready'}
         </div>
         <span
           className={`px-2 py-0.5 rounded font-mono text-[11px] font-black border ${
@@ -404,7 +591,11 @@ const CourtAudioVuConsole: React.FC<CourtAudioVuConsoleProps> = ({
           {Array.from({ length: LED_SEGMENTS }).map((_, i) => (
             <div
               key={i}
-              className={`h-4 rounded-[2px] transition-colors duration-75 ${getSegmentColor(i, i < activeCount)}`}
+              ref={(el) => {
+                segRefs.current[i] = el;
+              }}
+              className="h-4 rounded-[2px] transition-colors duration-75"
+              style={{ backgroundColor: '#2a2019' }}
             />
           ))}
         </div>
@@ -513,7 +704,8 @@ interface CourtInspectorProps {
   onUpdateBrandKit: (kit: BrandKit) => void;
 
   // Audio & Replay
-  audioLevel: number;
+  audioLevel?: number;
+  hostMediaStream?: MediaStream | null;
   hasAudio?: boolean;
   micVolume: number;
   micMuted: boolean;
@@ -599,7 +791,8 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     onTriggerTransition,
     brandKit,
     onUpdateBrandKit,
-    audioLevel,
+    audioLevel = 0,
+    hostMediaStream = null,
     hasAudio = true,
     micVolume,
     micMuted,
@@ -955,47 +1148,12 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                   </div>
                 </div>
 
-                {/* Live Guest Mic Level Bar */}
-                {(() => {
-                  const hasGuestAudio = Boolean(
-                    guestStream?.getAudioTracks().some((t) => t.readyState === 'live')
-                  );
-                  const pct = !hasGuestAudio || guestAudioMuted ? 0 : Math.min(100, guestAudioLevel);
-                  return (
-                    <div className="px-2 py-1.5 rounded-lg bg-[#0b0806] border border-[#2c2018] flex items-center gap-2">
-                      <span
-                        className={`text-[9px] font-mono font-black uppercase shrink-0 ${
-                          !hasGuestAudio
-                            ? 'text-rose-400'
-                            : guestAudioMuted
-                              ? 'text-[#d6cbbd]/45'
-                              : pct > 4
-                                ? 'text-emerald-400'
-                                : 'text-[#fbbf24]/80'
-                        }`}
-                      >
-                        {!hasGuestAudio ? 'NO AUDIO' : guestAudioMuted ? 'MUTED' : 'GUEST MIC'}
-                      </span>
-                      <div className="flex-1 h-2 rounded-full bg-[#231912] overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-75"
-                          style={{
-                            width: `${pct}%`,
-                            background:
-                              pct > 82
-                                ? '#f43f5e'
-                                : pct > 55
-                                  ? '#fbbf24'
-                                  : '#34d399',
-                          }}
-                        />
-                      </div>
-                      <span className="text-[9px] font-mono text-[#d6cbbd]/60 w-7 text-right shrink-0">
-                        {pct}%
-                      </span>
-                    </div>
-                  );
-                })()}
+                {/* Live Guest Mic Level Bar (zero-re-render DOM ref meter) */}
+                <LiveStreamMeterBar
+                  stream={guestStream}
+                  muted={guestAudioMuted}
+                  label="GUEST MIC"
+                />
 
                 {/* 4-Key Live Layout Bar */}
                 <div className="grid grid-cols-4 gap-1">
@@ -1372,6 +1530,7 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
           <RackModule title="LED Broadcast VU Meter">
             <CourtAudioVuConsole
               level={audioLevel}
+              stream={hostMediaStream}
               volume={micVolume}
               muted={micMuted}
               onChangeVolume={onChangeMicVolume}
@@ -1388,54 +1547,26 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 </span>
               }
             >
-              {(() => {
-                const hasGuestAudio = Boolean(
-                  guestStream?.getAudioTracks().some((t) => t.readyState === 'live')
-                );
-                const pct = !hasGuestAudio || guestAudioMuted ? 0 : Math.min(100, guestAudioLevel);
-                return (
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`text-[9.5px] font-mono font-black uppercase shrink-0 ${
-                          !hasGuestAudio
-                            ? 'text-rose-400'
-                            : guestAudioMuted
-                              ? 'text-[#d6cbbd]/45'
-                              : 'text-emerald-400'
-                        }`}
-                      >
-                        {!hasGuestAudio ? 'NO AUDIO' : guestAudioMuted ? 'MUTED' : 'LIVE'}
-                      </span>
-                      <div className="flex-1 h-2.5 rounded-full bg-[#231912] overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-75"
-                          style={{
-                            width: `${pct}%`,
-                            background:
-                              pct > 82 ? '#f43f5e' : pct > 55 ? '#fbbf24' : '#34d399',
-                          }}
-                        />
-                      </div>
-                      <span className="text-[10px] font-mono text-[#d6cbbd]/65 w-8 text-right shrink-0">
-                        {pct}%
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onToggleGuestAudioMuted?.()}
-                      className={`w-full h-9 rounded-lg border flex items-center justify-center gap-1.5 font-condensed text-[11.5px] font-black uppercase tracking-wider cursor-pointer ${
-                        guestAudioMuted
-                          ? 'bg-rose-950/60 border-rose-500/50 text-rose-300'
-                          : 'bg-[#110c09] border-emerald-500/45 text-emerald-300'
-                      }`}
-                    >
-                      {guestAudioMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                      <span>{guestAudioMuted ? 'Guest Mic Muted' : 'Guest Mic Live on Stream'}</span>
-                    </button>
-                  </div>
-                );
-              })()}
+              <div className="space-y-2">
+                <LiveStreamMeterBar
+                  stream={guestStream}
+                  muted={guestAudioMuted}
+                  label="LIVE"
+                  heightClass="h-2.5"
+                />
+                <button
+                  type="button"
+                  onClick={() => onToggleGuestAudioMuted?.()}
+                  className={`w-full h-9 rounded-lg border flex items-center justify-center gap-1.5 font-condensed text-[11.5px] font-black uppercase tracking-wider cursor-pointer ${
+                    guestAudioMuted
+                      ? 'bg-rose-950/60 border-rose-500/50 text-rose-300'
+                      : 'bg-[#110c09] border-emerald-500/45 text-emerald-300'
+                  }`}
+                >
+                  {guestAudioMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                  <span>{guestAudioMuted ? 'Guest Mic Muted' : 'Guest Mic Live on Stream'}</span>
+                </button>
+              </div>
             </RackModule>
           )}
 

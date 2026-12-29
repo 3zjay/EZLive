@@ -184,9 +184,7 @@ export default function StudioPage() {
   const [guestDisplayMode, setGuestDisplayMode] = useState<GuestDisplayMode>('off');
   const [guestAudioMuted, setGuestAudioMuted] = useState<boolean>(false);
   const [guestMonitorAudio, setGuestMonitorAudio] = useState<boolean>(false);
-  const [guestAudioLevel, setGuestAudioLevel] = useState<number>(0);
-  const guestAudioCtxRef = useRef<AudioContext | null>(null);
-  const guestMeterTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [hostMediaStream, setHostMediaStream] = useState<MediaStream | null>(null);
 
   // Engine references
   const compositorRef = useRef<VideoCompositor | null>(null);
@@ -524,9 +522,6 @@ export default function StudioPage() {
   // Streams
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const audioLevelInterval = useRef<NodeJS.Timeout | null>(null);
 
   // State: Core OBS & Streamlabs (persisted in browser storage)
   const [settings, setSettings] = useState<StreamSettings>(() => {
@@ -673,6 +668,10 @@ export default function StudioPage() {
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [fps, setFps] = useState(60);
   const [micVolume, setMicVolume] = useState(100);
+  const micVolumeRef = useRef(100);
+  useEffect(() => {
+    micVolumeRef.current = micVolume;
+  }, [micVolume]);
   const [micMuted, setMicMuted] = useState(false);
   const micMutedRef = useRef(false);
 
@@ -1199,80 +1198,13 @@ export default function StudioPage() {
     []
   );
 
-  // Audio VU Meter Setup (RMS time-domain metering + clean AudioContext lifecycle)
-  const setupAudioMeter = useCallback((stream: MediaStream) => {
-    try {
-      if (audioLevelInterval.current) {
-        clearInterval(audioLevelInterval.current);
-        audioLevelInterval.current = null;
-      }
-      if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
-        audioContextRef.current.close().catch(() => {});
-        audioContextRef.current = null;
-      }
-      analyserRef.current = null;
-
-      if (stream.getAudioTracks().filter((t) => t.readyState === 'live').length === 0) {
-        setAudioLevel(0);
-        return;
-      }
-
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const audioCtx = new AudioCtx();
-      audioCtx.resume().catch(() => {});
-      audioContextRef.current = audioCtx;
-
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      analyserRef.current = analyser;
-
-      const dataArray = new Uint8Array(analyser.fftSize);
-      let lastLevel = -1;
-      audioLevelInterval.current = setInterval(() => {
-        if (!analyserRef.current) return;
-        if (micMutedRef.current) {
-          if (lastLevel !== 0) {
-            lastLevel = 0;
-            setAudioLevel(0);
-          }
-          return;
-        }
-        if (audioCtx.state === 'suspended') {
-          audioCtx.resume().catch(() => {});
-          return;
-        }
-        analyserRef.current.getByteTimeDomainData(dataArray);
-        let sumSq = 0;
-        for (let i = 0; i < dataArray.length; i++) {
-          const norm = (dataArray[i] - 128) / 128;
-          sumSq += norm * norm;
-        }
-        const rms = Math.sqrt(sumSq / dataArray.length);
-        const newLevel = Math.min(100, Math.round(rms * 320));
-        if (Math.abs(newLevel - lastLevel) >= 3 || (newLevel === 0 && lastLevel > 0)) {
-          lastLevel = newLevel;
-          setAudioLevel(newLevel);
-        }
-      }, 120);
-    } catch (e) {
-      console.warn('Audio meter setup warning:', e);
-    }
-  }, []);
-
-  // Unlock all AudioContexts & remote guest video playback on first user gesture (iOS Safari / Android Chrome)
+  // Unlock compositor AudioContext & resume any paused live <video> elements on user gesture (iOS Safari / Android Chrome)
   useEffect(() => {
     const unlock = () => {
-      if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
-        audioContextRef.current.resume().catch(() => {});
-      }
-      if (guestAudioCtxRef.current && guestAudioCtxRef.current.state === 'suspended') {
-        guestAudioCtxRef.current.resume().catch(() => {});
-      }
       compositorRef.current?.resumeAudio();
+      if (videoRef.current && videoRef.current.srcObject && videoRef.current.paused) {
+        videoRef.current.play().catch(() => {});
+      }
       if (guestVideoRef.current && guestVideoRef.current.srcObject && guestVideoRef.current.paused) {
         guestVideoRef.current.play().catch(() => {});
       }
@@ -1479,7 +1411,7 @@ export default function StudioPage() {
         if (compositorRef.current && videoRef.current) {
           compositorRef.current.setVideoSource(videoRef.current);
           compositorRef.current.setMicSource(stream);
-          compositorRef.current.setMicGain(micVolume, micMutedRef.current);
+          compositorRef.current.setMicGain(micVolumeRef.current, micMutedRef.current);
           if (settings.enableReplayBuffer) {
             const compStream = compositorRef.current.getCompositeStream(stream);
             recorderRef.current?.startReplayBuffer(compStream);
@@ -1488,6 +1420,10 @@ export default function StudioPage() {
           }
         }
 
+        // Update isolated VU meter stream ref & push live camera/mic swap to any connected WebRTC guest
+        setHostMediaStream(stream);
+        guestHostRef.current?.replaceHostStream(stream).catch(() => {});
+
         const liveAudioTracks = stream.getAudioTracks().filter((t) => t.readyState === 'live');
         setHasCamera(stream.getVideoTracks().length > 0);
         setHasAudio(liveAudioTracks.length > 0);
@@ -1495,8 +1431,6 @@ export default function StudioPage() {
         if (liveAudioTracks.length === 0) {
           showStudioToast('Microphone unavailable — tap Reconnect Mic in the MIC tab', 'warn');
         }
-
-        setupAudioMeter(stream);
 
         const devices = await navigator.mediaDevices.enumerateDevices();
         setVideoDevices(devices.filter((d) => d.kind === 'videoinput'));
@@ -1523,7 +1457,7 @@ export default function StudioPage() {
         cameraLockRef.current = false;
       }
     },
-    [settings.targetResolution, settings.enableReplayBuffer, setupAudioMeter, micVolume, showStudioToast]
+    [settings.targetResolution, settings.enableReplayBuffer, showStudioToast]
   );
 
   const hasInitiatedCamera = useRef(false);
@@ -1571,7 +1505,6 @@ export default function StudioPage() {
   // Separate unmount cleanup so changing lens/resolution never kills the active stream via effect re-run
   useEffect(() => {
     return () => {
-      if (audioLevelInterval.current) clearInterval(audioLevelInterval.current);
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((track) => track.stop());
       }
@@ -2515,9 +2448,10 @@ export default function StudioPage() {
   const resolvedSessionUser = resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email);
   const guestRoomId = sanitizeGuestRoomId(resolvedSessionUser || user?.uid || 'hoopculture_court1');
 
-  // Start Host-side WebRTC Guest Greenroom Signaling via Firebase RTDB
+  // Start Host-side WebRTC Guest Greenroom Signaling via Firebase RTDB (two-way video + audio)
   useEffect(() => {
     const host = new GuestHostSession(guestRoomId, {
+      getHostStream: () => mediaStreamRef.current,
       onStateChange: (state, info) => {
         setGuestState(state);
         setGuestInfo(info);
@@ -2573,67 +2507,6 @@ export default function StudioPage() {
     }
     guestHostRef.current?.setOnAirStatus(guestDisplayMode);
   }, [guestDisplayMode, guestAudioMuted, guestInfo, guestStream]);
-
-  // Remote Guest RMS Audio Level Meter so host verifies guest mic even when Hear OFF
-  useEffect(() => {
-    if (guestMeterTimerRef.current) {
-      clearInterval(guestMeterTimerRef.current);
-      guestMeterTimerRef.current = null;
-    }
-    if (guestAudioCtxRef.current && guestAudioCtxRef.current.state !== 'closed') {
-      guestAudioCtxRef.current.close().catch(() => {});
-      guestAudioCtxRef.current = null;
-    }
-    if (!guestStream || guestStream.getAudioTracks().filter((t) => t.readyState === 'live').length === 0) {
-      setGuestAudioLevel(0);
-      return;
-    }
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      ctx.resume().catch(() => {});
-      guestAudioCtxRef.current = ctx;
-
-      const src = ctx.createMediaStreamSource(guestStream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      src.connect(analyser);
-
-      const samples = new Uint8Array(analyser.fftSize);
-      let lastLvl = -1;
-      guestMeterTimerRef.current = setInterval(() => {
-        if (ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-          return;
-        }
-        analyser.getByteTimeDomainData(samples);
-        let sumSq = 0;
-        for (let i = 0; i < samples.length; i++) {
-          const norm = (samples[i] - 128) / 128;
-          sumSq += norm * norm;
-        }
-        const rms = Math.sqrt(sumSq / samples.length);
-        const level = Math.min(100, Math.round(rms * 340));
-        if (Math.abs(level - lastLvl) >= 3 || (level === 0 && lastLvl > 0)) {
-          lastLvl = level;
-          setGuestAudioLevel(level);
-        }
-      }, 150);
-    } catch {}
-
-    return () => {
-      if (guestMeterTimerRef.current) {
-        clearInterval(guestMeterTimerRef.current);
-        guestMeterTimerRef.current = null;
-      }
-      if (guestAudioCtxRef.current && guestAudioCtxRef.current.state !== 'closed') {
-        guestAudioCtxRef.current.close().catch(() => {});
-        guestAudioCtxRef.current = null;
-      }
-    };
-  }, [guestStream]);
 
   const handleChangeGuestMode = useCallback(
     (mode: GuestDisplayMode) => {
@@ -2867,13 +2740,13 @@ export default function StudioPage() {
       brandKit={brandKit}
       onUpdateBrandKit={handleUpdateBrandKit}
       audioLevel={audioLevel}
+      hostMediaStream={hostMediaStream}
       hasAudio={hasAudio}
       micVolume={micVolume}
       micMuted={micMuted}
       onChangeMicVolume={handleChangeMicVolume}
       onToggleMicMute={handleToggleMicMute}
       onRetryMic={handleRetryMic}
-      guestAudioLevel={guestAudioLevel}
       onTriggerInstantReplay={handleTriggerInstantReplay}
       recordingState={recordingState}
       onDownloadRecording={handleDownloadRecording}
@@ -2921,27 +2794,27 @@ export default function StudioPage() {
         </div>
       )}
 
-      {/* Hidden Source Elements */}
+      {/* Hidden Source Elements (sized 32x18 at opacity 0.01 so browser hardware decoders never freeze/throttle) */}
       <video
         ref={videoRef}
         autoPlay
         playsInline
         muted
-        style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
+        style={{ position: 'fixed', width: '32px', height: '18px', opacity: 0.01, pointerEvents: 'none', bottom: 0, right: 0, zIndex: -1 }}
       />
       <video
         ref={screenShareVideoRef}
         autoPlay
         playsInline
         muted
-        style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
+        style={{ position: 'fixed', width: '32px', height: '18px', opacity: 0.01, pointerEvents: 'none', bottom: 0, right: 0, zIndex: -1 }}
       />
       <video
         ref={guestVideoRef}
         autoPlay
         playsInline
         muted={!guestMonitorAudio}
-        style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0.001, pointerEvents: 'none', top: 0, left: 0, zIndex: -50 }}
+        style={{ position: 'fixed', width: '32px', height: '18px', opacity: 0.01, pointerEvents: 'none', bottom: 0, right: 0, zIndex: -1 }}
       />
 
       {/* Main Switcher Grid — stageWorkspace stays FIRST DOM child across all form factors so <canvas> never unmounts! */}

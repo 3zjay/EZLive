@@ -20,6 +20,7 @@ export class VideoCompositor {
 
   private videoElement: HTMLVideoElement | null = null;
   private screenShareElement: HTMLVideoElement | null = null;
+  private lastVideoResumeAttempt: number = 0;
   private hostMicStream: MediaStream | null = null;
   private micVolumePercent: number = 100;
   private isMicMuted: boolean = false;
@@ -860,6 +861,18 @@ export class VideoCompositor {
   private drawCameraSource(source: Source) {
     if (source.type !== 'camera') return;
     const { ctx } = this;
+
+    // Keepalive guard: if OS audio events or WebRTC renegotiation pause a live source <video>, resume gently
+    const nowMs = performance.now();
+    if (nowMs - this.lastVideoResumeAttempt > 2000) {
+      if (this.videoElement && this.videoElement.srcObject && this.videoElement.paused) {
+        this.lastVideoResumeAttempt = nowMs;
+        this.videoElement.play().catch(() => {});
+      } else if (this.guestVideoElement && this.guestVideoElement.srcObject && this.guestVideoElement.paused) {
+        this.lastVideoResumeAttempt = nowMs;
+        this.guestVideoElement.play().catch(() => {});
+      }
+    }
 
     const hasCameraFeed =
       this.videoElement &&
