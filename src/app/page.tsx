@@ -22,7 +22,6 @@ import {
   MonitorSmartphone,
   ShieldCheck,
 } from 'lucide-react';
-import { HeroStudioPreviewCard, LeaguePacksShowcase } from '@/components/landing/StudioShowcasePreview';
 import { APP_VERSION, APP_FULL_VERSION } from '@/constants/version';
 
 const COURTS = [
@@ -356,7 +355,58 @@ export default function LandingPage() {
               </div>
 
               {/* Right Hero Preview Card */}
-              <HeroStudioPreviewCard />
+              <aside
+                aria-label="Hoop Culture Broadcast Studio Preview"
+                className="bg-[#120e0b] border border-[#3a2818] rounded-[10px] overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col"
+              >
+                <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#080605]/85 border-b border-[#2a1e14]">
+                  <span
+                    style={COND_STYLE}
+                    className="text-[12px] font-extrabold uppercase tracking-[2px] text-[#f2ede8]"
+                  >
+                    Hoop Culture Broadcast Studio
+                  </span>
+                  <span
+                    style={COND_STYLE}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[#e8430a]/45 bg-[#e8430a]/15 text-[11px] font-extrabold uppercase tracking-[1.5px] text-[#ff8c52] whitespace-nowrap"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+                    4K UHD / 1080p Live
+                  </span>
+                </div>
+
+                <div className="relative aspect-video bg-[#080605]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/promo-broadcast-studio.jpg"
+                    alt="Hoop Culture Broadcast Studio running on iPad Pro, Samsung Galaxy Z Fold, and iPhone with Stadium Pill scoreboard, 4K UHD recording, 4 League Scene Packs, and 2-Way WebRTC Guest support"
+                    className="w-full h-full object-cover block"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-[#2a1e14] bg-[#100d0a]">
+                  {[
+                    { title: '4K UHD & 2K Rec', sub: 'Up to 60 FPS Local MP4' },
+                    { title: '2-Way Guest Call', sub: 'Live WebRTC Greenroom' },
+                    { title: '4 League Packs', sub: '+ Logo Stinger FX' },
+                  ].map((perk, idx) => (
+                    <div
+                      key={perk.title}
+                      className={`px-3 py-3.5 text-center ${
+                        idx < 2 ? 'border-b sm:border-b-0 sm:border-r border-[#2a1e14]' : ''
+                      }`}
+                    >
+                      <strong
+                        style={COND_STYLE}
+                        className="block text-[12px] font-extrabold uppercase tracking-[1.4px] text-[#f2ede8]"
+                      >
+                        {perk.title}
+                      </strong>
+                      <span className="block text-[12px] text-[#a09080] mt-0.5">{perk.sub}</span>
+                    </div>
+                  ))}
+                </div>
+              </aside>
             </div>
 
             {/* Active Operator Session Strip (Signed-In Only) */}
@@ -438,7 +488,14 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <LeaguePacksShowcase />
+            <figure className="w-full rounded-[10px] overflow-hidden border border-[#3a2818] bg-[#080605] shadow-[0_26px_70px_rgba(0,0,0,0.72)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/broadcast-workflow-diagram.jpg"
+                alt="Hoop Culture Broadcast Architecture diagram showing Courtside Inputs (Phone, Fold, iPad, Scoreboard Suite, WebRTC Guest), central Broadcast Studio Engine (4 League Scene Packs, 5 Live Scoreboard Overlays, Logo Stinger FX, Audio Mixer), and Live Outputs (Facebook/YouTube/RTMP Streaming, 4K UHD/2K Recording up to 60 FPS, 10s Slow-Mo Replay)"
+                className="w-full h-auto block"
+              />
+            </figure>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
               {[
