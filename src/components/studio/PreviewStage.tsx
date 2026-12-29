@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, Grid, Lock, Camera, Monitor, RefreshCw, RotateCcw, Zap, Sliders, SunMedium, Flashlight, FlipHorizontal, Focus, Sparkles, X } from 'lucide-react';
 import { Scene, Source } from '@/types/broadcast';
+import { getSceneLeagueTemplate, isScoreboardOverlayUrl } from '@/services/leagueTemplates';
 import { scoreboardSync, resolveScoreboardSessionUser, isSyntheticBrandEmail } from '@/services/scoreboardSync';
 
 export interface ProCameraCapabilities {
@@ -600,43 +601,64 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
         )}
 
         {/* Genuine HTML Scoreboard Overlays & Browser URL Sources */}
-        {sources
-          .filter(
-            (s): s is Extract<Source, { type: 'browser_url' }> =>
-              s.type === 'browser_url' && s.visible && Boolean(s.url)
-          )
-          .map((source) => {
-            const resolvedSrc = resolveOverlayUrl(source.url);
-            return (
-              <div
-                key={`${source.id}-${resolvedSrc}`}
-                className="absolute inset-0 overflow-hidden pointer-events-none"
-                style={{
-                  opacity: isCanvasOverlayActive ? 0 : source.opacity,
-                  zIndex: source.zIndex + 10,
-                }}
-              >
+        {(() => {
+          const leagueTpl = getSceneLeagueTemplate(activeScene);
+          const isPipActive =
+            Boolean(leagueTpl?.visible) &&
+            (leagueTpl?.variant === 'live_pip' || leagueTpl?.variant === 'live_pip_small');
+          const pipScale = leagueTpl?.variant === 'live_pip' ? 0.72 : 0.80;
+
+          return sources
+            .filter(
+              (s): s is Extract<Source, { type: 'browser_url' }> =>
+                s.type === 'browser_url' && s.visible && Boolean(s.url)
+            )
+            .map((source) => {
+              const resolvedSrc = resolveOverlayUrl(source.url);
+              const shiftForPip = isPipActive && isScoreboardOverlayUrl(source.url);
+              return (
                 <div
-                  className="pointer-events-none"
+                  key={`${source.id}-${resolvedSrc}`}
+                  className="absolute inset-0 overflow-hidden pointer-events-none"
                   style={{
-                    width: '1920px',
-                    height: '1080px',
-                    transform: `scale(${overlayScale})`,
-                    transformOrigin: 'top left',
+                    opacity: isCanvasOverlayActive ? 0 : source.opacity,
+                    zIndex: source.zIndex + 10,
                   }}
                 >
-                  <iframe
-                    src={resolvedSrc}
-                    width={1920}
-                    height={1080}
-                    className="w-[1920px] h-[1080px] border-0 bg-transparent pointer-events-none block"
-                    title={source.name}
-                    allow="camera; microphone; autoplay"
-                  />
+                  <div
+                    className="pointer-events-none"
+                    style={{
+                      width: '1920px',
+                      height: '1080px',
+                      transform: `scale(${overlayScale})`,
+                      transformOrigin: 'top left',
+                    }}
+                  >
+                    <div
+                      className="pointer-events-none w-[1920px] h-[1080px]"
+                      style={
+                        shiftForPip
+                          ? {
+                              transform: `scale(${pipScale}) translateX(18px)`,
+                              transformOrigin: 'left bottom',
+                            }
+                          : undefined
+                      }
+                    >
+                      <iframe
+                        src={resolvedSrc}
+                        width={1920}
+                        height={1080}
+                        className="w-[1920px] h-[1080px] border-0 bg-transparent pointer-events-none block"
+                        title={source.name}
+                        allow="camera; microphone; autoplay"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            });
+        })()}
 
         {/* OBS Interactive Red Bounding Box & Transform Handles */}
         {selectedSource && selectedSource.visible && (

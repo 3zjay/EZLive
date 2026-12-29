@@ -18,7 +18,13 @@ import {
   ChevronDown,
   LayoutGrid,
 } from 'lucide-react';
-import { Scene } from '@/types/broadcast';
+import { ActiveScoreboardStyle, LeaguePackId, Scene } from '@/types/broadcast';
+import {
+  LEAGUE_PACKS,
+  LEAGUE_PACK_LIST,
+  SCOREBOARD_STYLES,
+  getSceneLeagueTemplate,
+} from '@/services/leagueTemplates';
 import { RecordingState } from '@/services/recorder';
 import { StudioPanelTab } from '@/components/studio/CourtGlassControls';
 import {
@@ -370,6 +376,10 @@ interface CourtBottomScenesDrawerProps {
   activeSceneId: string;
   onSelectScene: (id: string) => void;
   onAddScene: (name: string) => void;
+  activeLeaguePack: LeaguePackId;
+  onSelectLeaguePack: (pack: LeaguePackId) => void;
+  activeScoreboardStyle: ActiveScoreboardStyle;
+  onSelectScoreboardStyle: (style: ActiveScoreboardStyle) => void;
   hasLeftSidebar?: boolean;
 }
 
@@ -380,10 +390,15 @@ export const CourtBottomScenesDrawer: React.FC<CourtBottomScenesDrawerProps> = (
   activeSceneId,
   onSelectScene,
   onAddScene,
+  activeLeaguePack,
+  onSelectLeaguePack,
+  activeScoreboardStyle,
+  onSelectScoreboardStyle,
   hasLeftSidebar = true,
 }) => {
   const activeScene = scenes.find((s) => s.id === activeSceneId) || scenes[0];
   const activeLabel = activeScene ? getShortSceneLabel(activeScene.name, activeScene.id) : 'Court';
+  const leagueShort = LEAGUE_PACKS[activeLeaguePack]?.short || 'HC';
 
   return (
     <section
@@ -415,6 +430,9 @@ export const CourtBottomScenesDrawer: React.FC<CourtBottomScenesDrawerProps> = (
           <span className="font-condensed text-[11px] font-black uppercase tracking-[0.16em] text-[#d6cbbd]/80 group-hover:text-white whitespace-nowrap">
             Court Scenes
           </span>
+          <span className="px-1.5 py-0.5 rounded bg-[#e8430a]/20 border border-[#e8430a]/55 text-[#ff6b1a] font-mono text-[9.5px] font-black uppercase tracking-wider shrink-0">
+            {leagueShort}
+          </span>
           <span className="text-[#d6cbbd]/40">·</span>
           <span className="px-2 py-0.5 rounded bg-[#fbbf24]/15 border border-[#fbbf24]/45 text-[#fbbf24] font-condensed text-[11px] font-black uppercase tracking-wider truncate max-w-[200px]">
             {activeLabel}
@@ -432,17 +450,69 @@ export const CourtBottomScenesDrawer: React.FC<CourtBottomScenesDrawerProps> = (
         </button>
       </div>
 
-      {/* Expandable 16:9 Visual Scene Cards Grid */}
+      {/* Expandable League Switcher Toolbar + 16:9 Visual Scene Cards Grid */}
       {isOpen && (
         <div
-          className="border-t border-[#2a1e15] bg-[#0b0806] overflow-y-auto no-scrollbar p-2.5 sm:p-3"
-          style={{ height: 'clamp(210px, 40dvh, 320px)' }}
+          className="border-t border-[#2a1e15] bg-[#0b0806] overflow-y-auto no-scrollbar p-2.5 sm:p-3 space-y-2.5"
+          style={{ height: 'clamp(275px, 46dvh, 390px)' }}
         >
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5">
+          {/* Compact 1-Tap League Pack & Scoreboard Style Switcher Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#241a13]">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {LEAGUE_PACK_LIST.map((pack) => {
+                const isSelected = activeLeaguePack === pack.id;
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => onSelectLeaguePack(pack.id)}
+                    className={`h-8 px-2 rounded-lg border flex items-center gap-1.5 shrink-0 touch-manipulation transition active:scale-[0.98] cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#e8430a]/22 border-[#e8430a] text-white shadow-[0_0_12px_rgba(232,67,10,0.32)]'
+                        : 'bg-[#140e0b] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white hover:border-[#ff6b1a]/50'
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={pack.logoUrl}
+                      alt={pack.name}
+                      className="w-4 h-4 rounded object-contain shrink-0 bg-black/40"
+                    />
+                    <span className="font-condensed text-[11px] font-black uppercase tracking-wide whitespace-nowrap">
+                      {pack.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              {SCOREBOARD_STYLES.map((sb) => {
+                const isSelected = activeScoreboardStyle === sb.id;
+                return (
+                  <button
+                    key={sb.id}
+                    type="button"
+                    onClick={() => onSelectScoreboardStyle(sb.id)}
+                    className={`h-8 px-2 rounded-lg border font-condensed text-[10.5px] font-black uppercase tracking-wider shrink-0 touch-manipulation transition cursor-pointer whitespace-nowrap ${
+                      isSelected
+                        ? 'bg-[#e8430a]/24 border-[#e8430a] text-[#fbbf24] shadow-[0_0_10px_rgba(232,67,10,0.28)]'
+                        : 'bg-[#140e0b] border-[#2d2119] text-[#d6cbbd]/75 hover:text-white hover:border-[#ff6b1a]/45'
+                    }`}
+                  >
+                    {sb.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {scenes.map((sc, idx) => {
               const isActive = sc.id === activeSceneId;
               const label = getShortSceneLabel(sc.name, sc.id);
               const variant = getSceneVariant(sc.name, sc.id);
+              const tpl = getSceneLeagueTemplate(sc);
               const num = String(idx + 1).padStart(2, '0');
               return (
                 <button
@@ -456,7 +526,13 @@ export const CourtBottomScenesDrawer: React.FC<CourtBottomScenesDrawerProps> = (
                   }`}
                 >
                   <div className="relative w-full aspect-video overflow-hidden">
-                    <ScenePreviewGlyph variant={variant} count={sc.sources.length} />
+                    <ScenePreviewGlyph
+                      variant={variant}
+                      count={sc.sources.length}
+                      leagueId={tpl?.leagueId || activeLeaguePack}
+                      templateVariant={tpl?.variant}
+                      scoreboardStyle={activeScoreboardStyle}
+                    />
                     <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-white/10 font-mono text-[9px] font-black text-[#fbbf24]">
                       {num}
                     </span>
@@ -480,15 +556,6 @@ export const CourtBottomScenesDrawer: React.FC<CourtBottomScenesDrawerProps> = (
                 </button>
               );
             })}
-
-            <button
-              type="button"
-              onClick={() => onAddScene(`Scene ${scenes.length + 1}`)}
-              className="rounded-lg border border-dashed border-[#3a2818] hover:border-[#ff6b1a]/70 bg-[#140e0b] hover:bg-[#1d140f] text-[#ff6b1a] aspect-video flex flex-col items-center justify-center gap-1 touch-manipulation transition cursor-pointer"
-            >
-              <Plus size={20} strokeWidth={2.3} />
-              <span className="font-condensed text-[11px] font-black uppercase tracking-wider">New Scene</span>
-            </button>
           </div>
         </div>
       )}

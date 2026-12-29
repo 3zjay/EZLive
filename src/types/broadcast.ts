@@ -52,7 +52,13 @@ export interface ScoreboardState {
   invertStates?: { home?: boolean; away?: boolean; clock?: boolean; shot?: boolean; period?: boolean };
 }
 
-export type SourceType = 'camera' | 'browser_url' | 'image' | 'text' | 'scoreboard' | 'color_solid' | 'video_media';
+export type SourceType = 'camera' | 'browser_url' | 'image' | 'text' | 'scoreboard' | 'color_solid' | 'video_media' | 'league_template';
+
+export type LeaguePackId = 'hoopculture' | 'afbl' | 'tnbl' | '6ixside';
+
+export type LeagueTemplateVariant = 'intro' | 'intermission' | 'live_nocam' | 'live_pip' | 'live_pip_small';
+
+export type ActiveScoreboardStyle = 'scripps' | 'nbaoverlay2' | 'fullscreen' | 'nbc' | 'nbaoverlay' | 'none';
 
 export interface BaseSource {
   id: string;
@@ -132,6 +138,14 @@ export interface ColorSolidSource extends BaseSource {
   borderRadius: number;
 }
 
+export interface LeagueTemplateSource extends BaseSource {
+  type: 'league_template';
+  leagueId: LeaguePackId;
+  variant: LeagueTemplateVariant;
+  camLabel?: string;
+  headline?: string;
+}
+
 export type Source =
   | CameraSource
   | VideoMediaSource
@@ -139,7 +153,8 @@ export type Source =
   | ImageSource
   | TextSource
   | ScoreboardSource
-  | ColorSolidSource;
+  | ColorSolidSource
+  | LeagueTemplateSource;
 
 export interface Scene {
   id: string;
@@ -224,6 +239,8 @@ export interface StreamSettings {
   scoreboardManualOverride?: boolean;
   scoreboardSyncMode?: 'auto' | 'firebase_rtdb' | 'local_sse' | 'broadcast_channel' | 'manual';
   localScoreboardIp?: string;
+  activeLeaguePack?: LeaguePackId;
+  activeScoreboardStyle?: ActiveScoreboardStyle;
 }
 
 export interface AudioMeterData {

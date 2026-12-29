@@ -34,7 +34,20 @@ import {
   FlipHorizontal,
   Flashlight,
 } from 'lucide-react';
-import { Scene, SourceType, TransitionType } from '@/types/broadcast';
+import {
+  ActiveScoreboardStyle,
+  LeaguePackId,
+  LeagueTemplateVariant,
+  Scene,
+  SourceType,
+  TransitionType,
+} from '@/types/broadcast';
+import {
+  LEAGUE_PACKS,
+  LEAGUE_PACK_LIST,
+  SCOREBOARD_STYLES,
+  getSceneLeagueTemplate,
+} from '@/services/leagueTemplates';
 import {
   BrandKit,
   ChatMessage,
@@ -59,6 +72,7 @@ function normalizeBrandLogoUrl(url?: string): string {
 }
 
 export function getShortSceneLabel(name: string, id: string): string {
+  if (/^\d+\.\s+/.test(name)) return name.replace(/^\d+\.\s+/, '').trim();
   if (name.includes('Stadium') || name.includes('Scripps') || id.includes('scripps')) return 'Stadium Pill';
   if (name.includes('Scorebug 2') || id.includes('nba2')) return 'Scorebug 2';
   if (name.includes('Lower Third')) return 'Lower Third';
@@ -90,65 +104,197 @@ const SOURCE_TYPES: { type: SourceType; label: string; icon: React.ReactNode }[]
   { type: 'color_solid', label: 'Color Plate', icon: <Square size={14} className="text-slate-300" /> },
 ];
 
-export const ScenePreviewGlyph: React.FC<{ variant: ReturnType<typeof getSceneVariant>; count: number }> = ({
-  variant,
-  count,
-}) => (
-  <div className="absolute inset-0 bg-gradient-to-b from-[#241a13] via-[#17110d] to-[#0c0907] overflow-hidden">
-    <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-[#fbbf24]/[0.09]" />
-    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full border border-[#fbbf24]/[0.12]" />
-    {variant === 'scripps' && (
-      <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[78%] h-3.5 rounded-full bg-black/85 border border-[#fbbf24]/25 flex items-center overflow-hidden">
+const MiniScoreboardGlyph: React.FC<{
+  styleId: ActiveScoreboardStyle;
+  shiftedForPip?: 'large' | 'small' | null;
+}> = ({ styleId, shiftedForPip = null }) => {
+  if (styleId === 'none') return null;
+  const posClass =
+    shiftedForPip === 'large'
+      ? 'bottom-1.5 left-1.5 w-[56%] origin-bottom-left'
+      : shiftedForPip === 'small'
+        ? 'bottom-1.5 left-1.5 w-[66%] origin-bottom-left'
+        : 'bottom-1.5 left-1/2 -translate-x-1/2 w-[78%]';
+
+  if (styleId === 'scripps') {
+    return (
+      <div className={`absolute ${posClass} h-3 rounded-full bg-black/85 border border-[#fbbf24]/30 flex items-center overflow-hidden shadow`}>
         <div className="h-full w-[38%] bg-gradient-to-r from-[#b91c1c] to-[#7f1d1d]" />
         <div className="h-full w-[24%] bg-white/95 rounded-full flex items-center justify-center">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#e8430a]" />
+          <span className="w-1 h-1 rounded-full bg-[#e8430a]" />
         </div>
         <div className="h-full w-[38%] bg-gradient-to-l from-[#1d4ed8] to-[#1e3a8a]" />
       </div>
-    )}
-    {variant === 'nba2' && (
-      <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-0.5">
-        <span className="w-6 h-3 rounded-sm bg-[#b91c1c]" />
-        <span className="w-6 h-3 rounded-sm bg-[#1d4ed8]" />
-        <span className="w-5 h-3 rounded-sm bg-black/85 border border-[#fbbf24]/30" />
+    );
+  }
+  if (styleId === 'nbaoverlay2') {
+    return (
+      <div className={`absolute ${posClass} flex items-center ${shiftedForPip ? 'justify-start' : 'justify-center'} gap-0.5`}>
+        <span className="w-4.5 h-2.5 rounded-[2px] bg-[#b91c1c]" />
+        <span className="w-4.5 h-2.5 rounded-[2px] bg-[#1d4ed8]" />
+        <span className="w-4 h-2.5 rounded-[2px] bg-black/90 border border-[#fbbf24]/40" />
       </div>
-    )}
-    {variant === 'fullscreen' && (
-      <div className="absolute bottom-0 inset-x-0 h-3.5 bg-gradient-to-r from-[#1e293b] via-[#0f172a] to-[#1e293b] border-t border-[#e8430a]/70 flex items-center justify-center gap-1">
-        <span className="w-3.5 h-1 rounded-full bg-[#b91c1c]" />
-        <span className="w-5 h-1 rounded-full bg-[#fbbf24]/80" />
-        <span className="w-3.5 h-1 rounded-full bg-[#2563eb]" />
+    );
+  }
+  if (styleId === 'fullscreen') {
+    const barPos =
+      shiftedForPip === 'large'
+        ? 'bottom-0 left-0 w-[64%]'
+        : shiftedForPip === 'small'
+          ? 'bottom-0 left-0 w-[74%]'
+          : 'bottom-0 inset-x-0';
+    return (
+      <div className={`absolute ${barPos} h-2.5 bg-gradient-to-r from-[#1e293b] via-[#0f172a] to-[#1e293b] border-t border-[#e8430a]/80 flex items-center justify-center gap-1`}>
+        <span className="w-3 h-1 rounded-full bg-[#b91c1c]" />
+        <span className="w-4 h-1 rounded-full bg-[#fbbf24]/90" />
+        <span className="w-3 h-1 rounded-full bg-[#2563eb]" />
       </div>
-    )}
-    {variant === 'nbc' && (
-      <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[72%] h-3 rounded-sm bg-black/85 border-t border-[#fbbf24]/90 flex items-center justify-between px-1.5">
-        <span className="w-4 h-1 rounded-full bg-white/75" />
-        <span className="w-2 h-1 rounded-full bg-[#fbbf24]" />
-        <span className="w-4 h-1 rounded-full bg-white/75" />
+    );
+  }
+  if (styleId === 'nbc') {
+    return (
+      <div className={`absolute ${posClass} h-2.5 rounded-[2px] bg-black/90 border-t border-[#fbbf24] flex items-center justify-between px-1`}>
+        <span className="w-3 h-1 rounded-full bg-white/80" />
+        <span className="w-1.5 h-1 rounded-full bg-[#fbbf24]" />
+        <span className="w-3 h-1 rounded-full bg-white/80" />
       </div>
-    )}
-    {variant === 'classic' && (
-      <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[82%] h-3 rounded-sm bg-black/85 border border-white/20 flex items-center gap-0.5 px-1">
-        <span className="flex-1 h-1.5 rounded-[1px] bg-[#dc2626]/90" />
-        <span className="w-3 h-1.5 rounded-[1px] bg-white/85" />
-        <span className="flex-1 h-1.5 rounded-[1px] bg-[#2563eb]/90" />
+    );
+  }
+  return (
+    <div className={`absolute ${posClass} h-2.5 rounded-[2px] bg-black/90 border border-white/25 flex items-center gap-0.5 px-0.5`}>
+      <span className="flex-1 h-1.5 rounded-[1px] bg-[#dc2626]/90" />
+      <span className="w-2.5 h-1.5 rounded-[1px] bg-white/85" />
+      <span className="flex-1 h-1.5 rounded-[1px] bg-[#2563eb]/90" />
+    </div>
+  );
+};
+
+export const ScenePreviewGlyph: React.FC<{
+  variant: ReturnType<typeof getSceneVariant>;
+  count: number;
+  leagueId?: LeaguePackId;
+  templateVariant?: LeagueTemplateVariant;
+  scoreboardStyle?: ActiveScoreboardStyle;
+}> = ({ variant, count, leagueId, templateVariant, scoreboardStyle = 'scripps' }) => {
+  const leagueShort = leagueId ? LEAGUE_PACKS[leagueId]?.short || 'HC' : 'HC';
+
+  if (templateVariant === 'intro') {
+    return (
+      <div className="absolute inset-0 bg-gradient-to-br from-[#2d1409] via-[#170c07] to-[#080605] overflow-hidden flex items-center justify-center">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(232,67,10,0.34)_0%,rgba(251,191,36,0.08)_40%,transparent_72%)]" />
+        <div className="relative flex flex-col items-center gap-1">
+          <span className="px-2 py-0.5 rounded-full bg-[#e8430a]/25 border border-[#ff6b1a]/80 shadow-[0_0_12px_rgba(232,67,10,0.55)] font-mono text-[8px] font-black uppercase tracking-[0.18em] text-[#fbbf24]">
+            {leagueShort}
+          </span>
+          <span className="w-10 h-1 rounded-full bg-gradient-to-r from-transparent via-[#ff6b1a] to-transparent" />
+        </div>
       </div>
-    )}
-    {variant === 'court' && (
-      <>
-        <div className="absolute top-2 left-2 w-2.5 h-2.5 border-t border-l border-[#ff6b1a]/45" />
-        <div className="absolute top-2 right-2 w-2.5 h-2.5 border-t border-r border-[#ff6b1a]/45" />
-        <div className="absolute bottom-2 left-2 w-2.5 h-2.5 border-b border-l border-[#ff6b1a]/45" />
-        <div className="absolute bottom-2 right-2 w-2.5 h-2.5 border-b border-r border-[#ff6b1a]/45" />
-      </>
-    )}
-    {variant === 'custom' && (
-      <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-[#ff6b1a]/30 text-[9px] font-mono text-[#fbbf24]">
-        {count}L
+    );
+  }
+
+  if (templateVariant === 'intermission') {
+    return (
+      <div className="absolute inset-0 bg-gradient-to-b from-[#20140e] via-[#120c09] to-[#080605] overflow-hidden">
+        <div className="absolute top-0 inset-x-0 h-2.5 bg-gradient-to-r from-[#e8430a]/90 via-[#1b140f] to-[#1b140f] border-b border-[#fbbf24]/35 flex items-center px-1.5">
+          <span className="font-mono text-[5.5px] font-black tracking-wider text-white/90">{leagueShort}</span>
+        </div>
+        <div className="absolute left-1.5 top-4 bottom-2 w-[57%] rounded-[3px] border border-[#ff6b1a]/55 bg-[#0a0807]/85 flex items-center justify-center">
+          <div className="w-5 h-5 rounded-full border border-[#fbbf24]/20" />
+        </div>
+        <div className="absolute right-1.5 top-4 bottom-2 w-[31%] rounded-[3px] bg-[#1b130f]/95 border border-[#fbbf24]/20 p-1 flex flex-col justify-center gap-1">
+          <span className="w-full h-1 rounded-full bg-[#fbbf24]/70" />
+          <span className="w-4/5 h-1 rounded-full bg-white/30" />
+          <span className="w-full h-1 rounded-full bg-[#e8430a]/60" />
+          <span className="w-3/5 h-1 rounded-full bg-white/25" />
+        </div>
       </div>
-    )}
-  </div>
-);
+    );
+  }
+
+  if (templateVariant === 'live_nocam' || templateVariant === 'live_pip' || templateVariant === 'live_pip_small') {
+    const pipSize = templateVariant === 'live_pip' ? 'large' : templateVariant === 'live_pip_small' ? 'small' : null;
+    return (
+      <div className="absolute inset-0 bg-gradient-to-b from-[#241a13] via-[#17110d] to-[#0c0907] overflow-hidden">
+        <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-[#fbbf24]/[0.09]" />
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full border border-[#fbbf24]/[0.12]" />
+        {/* Top-left live bug pill */}
+        <div className="absolute top-1.5 left-1.5 px-1.5 py-[2px] rounded-full bg-black/80 border border-[#e8430a]/55 flex items-center gap-1">
+          <span className="w-1 h-1 rounded-full bg-rose-500" />
+          <span className="font-mono text-[5.5px] font-black tracking-wider text-white/90">{leagueShort}</span>
+        </div>
+        {/* Bottom-right PiP camera frame */}
+        {pipSize === 'large' && (
+          <div className="absolute right-1.5 bottom-1.5 w-[33%] aspect-video rounded-[3px] bg-[#1a130e]/95 border border-[#fbbf24] shadow-[0_0_10px_rgba(251,191,36,0.45)] flex items-center justify-center">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#fbbf24]/25 border border-[#fbbf24]/70" />
+          </div>
+        )}
+        {pipSize === 'small' && (
+          <div className="absolute right-1.5 bottom-1.5 w-[23%] aspect-video rounded-[3px] bg-[#1a130e]/95 border border-[#fbbf24] shadow-[0_0_8px_rgba(251,191,36,0.4)] flex items-center justify-center">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#fbbf24]/30 border border-[#fbbf24]/70" />
+          </div>
+        )}
+        <MiniScoreboardGlyph styleId={scoreboardStyle} shiftedForPip={pipSize} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="absolute inset-0 bg-gradient-to-b from-[#241a13] via-[#17110d] to-[#0c0907] overflow-hidden">
+      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-[#fbbf24]/[0.09]" />
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full border border-[#fbbf24]/[0.12]" />
+      {variant === 'scripps' && (
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[78%] h-3.5 rounded-full bg-black/85 border border-[#fbbf24]/25 flex items-center overflow-hidden">
+          <div className="h-full w-[38%] bg-gradient-to-r from-[#b91c1c] to-[#7f1d1d]" />
+          <div className="h-full w-[24%] bg-white/95 rounded-full flex items-center justify-center">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#e8430a]" />
+          </div>
+          <div className="h-full w-[38%] bg-gradient-to-l from-[#1d4ed8] to-[#1e3a8a]" />
+        </div>
+      )}
+      {variant === 'nba2' && (
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-0.5">
+          <span className="w-6 h-3 rounded-sm bg-[#b91c1c]" />
+          <span className="w-6 h-3 rounded-sm bg-[#1d4ed8]" />
+          <span className="w-5 h-3 rounded-sm bg-black/85 border border-[#fbbf24]/30" />
+        </div>
+      )}
+      {variant === 'fullscreen' && (
+        <div className="absolute bottom-0 inset-x-0 h-3.5 bg-gradient-to-r from-[#1e293b] via-[#0f172a] to-[#1e293b] border-t border-[#e8430a]/70 flex items-center justify-center gap-1">
+          <span className="w-3.5 h-1 rounded-full bg-[#b91c1c]" />
+          <span className="w-5 h-1 rounded-full bg-[#fbbf24]/80" />
+          <span className="w-3.5 h-1 rounded-full bg-[#2563eb]" />
+        </div>
+      )}
+      {variant === 'nbc' && (
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[72%] h-3 rounded-sm bg-black/85 border-t border-[#fbbf24]/90 flex items-center justify-between px-1.5">
+          <span className="w-4 h-1 rounded-full bg-white/75" />
+          <span className="w-2 h-1 rounded-full bg-[#fbbf24]" />
+          <span className="w-4 h-1 rounded-full bg-white/75" />
+        </div>
+      )}
+      {variant === 'classic' && (
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-[82%] h-3 rounded-sm bg-black/85 border border-white/20 flex items-center gap-0.5 px-1">
+          <span className="flex-1 h-1.5 rounded-[1px] bg-[#dc2626]/90" />
+          <span className="w-3 h-1.5 rounded-[1px] bg-white/85" />
+          <span className="flex-1 h-1.5 rounded-[1px] bg-[#2563eb]/90" />
+        </div>
+      )}
+      {variant === 'court' && (
+        <>
+          <div className="absolute top-2 left-2 w-2.5 h-2.5 border-t border-l border-[#ff6b1a]/45" />
+          <div className="absolute top-2 right-2 w-2.5 h-2.5 border-t border-r border-[#ff6b1a]/45" />
+          <div className="absolute bottom-2 left-2 w-2.5 h-2.5 border-b border-l border-[#ff6b1a]/45" />
+          <div className="absolute bottom-2 right-2 w-2.5 h-2.5 border-b border-r border-[#ff6b1a]/45" />
+        </>
+      )}
+      {variant === 'custom' && (
+        <div className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 border border-[#ff6b1a]/30 text-[9px] font-mono text-[#fbbf24]">
+          {count}L
+        </div>
+      )}
+    </div>
+  );
+};
 
 /* Reusable Hardware Rack Module Container */
 const RackModule: React.FC<{ title: string; rightSlot?: React.ReactNode; children: React.ReactNode }> = ({
@@ -293,6 +439,12 @@ interface CourtInspectorProps {
   // Scores
   sessionUser?: string;
 
+  // League Pack & Scoreboard Style
+  activeLeaguePack: LeaguePackId;
+  onSelectLeaguePack: (pack: LeaguePackId) => void;
+  activeScoreboardStyle: ActiveScoreboardStyle;
+  onSelectScoreboardStyle: (style: ActiveScoreboardStyle) => void;
+
   // Scenes & Layers
   layersSubMode?: 'layers' | 'scoreboard';
   onLayersSubModeChange?: (mode: 'layers' | 'scoreboard') => void;
@@ -364,6 +516,10 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     showGrid,
     onToggleGrid,
     sessionUser,
+    activeLeaguePack,
+    onSelectLeaguePack,
+    activeScoreboardStyle,
+    onSelectScoreboardStyle,
     layersSubMode,
     onLayersSubModeChange,
     scenes,
@@ -1018,6 +1174,35 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
           </RackModule>
 
           <RackModule
+            title="Scoreboard Style"
+            rightSlot={
+              <span className="font-mono text-[9.5px] font-black uppercase text-[#fbbf24]">
+                {SCOREBOARD_STYLES.find((s) => s.id === activeScoreboardStyle)?.shortLabel || 'Pill'}
+              </span>
+            }
+          >
+            <div className="grid grid-cols-3 gap-1.5">
+              {SCOREBOARD_STYLES.map((sb) => {
+                const isSelected = activeScoreboardStyle === sb.id;
+                return (
+                  <button
+                    key={sb.id}
+                    type="button"
+                    onClick={() => onSelectScoreboardStyle(sb.id)}
+                    className={`min-h-[34px] px-1.5 rounded-lg border font-condensed text-[11px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#e8430a]/25 border-[#e8430a] text-[#fbbf24] shadow-[0_0_12px_rgba(232,67,10,0.3)]'
+                        : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white hover:border-[#ff6b1a]/50'
+                    }`}
+                  >
+                    {sb.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </RackModule>
+
+          <RackModule
             title={`Layer Stack (${sortedSources.length})`}
             rightSlot={
               <div className="relative">
@@ -1454,86 +1639,161 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
 
       {/* ════ TAB 6: SCENES GRID (PHONE PORTRAIT & PHONE LANDSCAPE) ════ */}
       {activeTab === 'scenes' && (
-        <RackModule
-          title={`Court Scenes (${scenes.length})`}
-          rightSlot={
-            <span className="font-mono text-[10px] font-black text-[#fbbf24]">
-              ON AIR #{Math.max(1, scenes.findIndex((s) => s.id === activeSceneId) + 1)}
-            </span>
-          }
-        >
-          <div className="grid grid-cols-3 gap-1.5">
-            <button
-              type="button"
-              onClick={() => onAddScene(`Scene ${scenes.length + 1}`)}
-              className="min-h-[38px] rounded-lg bg-[#e8430a]/18 hover:bg-[#e8430a]/30 border border-[#e8430a]/55 text-[#ff6b1a] font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
-            >
-              <Plus size={13} strokeWidth={2.5} />
-              <span>New</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onDuplicateScene(editingSceneId)}
-              className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] hover:border-[#ff6b1a]/60 text-[#f2ede8] font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
-            >
-              <Copy size={12} />
-              <span>Copy</span>
-            </button>
-            <button
-              type="button"
-              disabled={scenes.length <= 1}
-              onClick={() => onDeleteScene(editingSceneId)}
-              className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] text-rose-300 disabled:opacity-40 font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
-            >
-              <Trash2 size={12} />
-              <span>Del</span>
-            </button>
-          </div>
+        <>
+          <RackModule
+            title="League Pack"
+            rightSlot={
+              <span className="font-mono text-[10px] font-black text-[#fbbf24]">
+                {LEAGUE_PACKS[activeLeaguePack]?.short || 'HC'}
+              </span>
+            }
+          >
+            <div className="grid grid-cols-2 gap-1.5">
+              {LEAGUE_PACK_LIST.map((pack) => {
+                const isSelected = activeLeaguePack === pack.id;
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => onSelectLeaguePack(pack.id)}
+                    className={`min-h-[42px] px-2 rounded-lg border flex items-center gap-2 text-left touch-manipulation transition active:scale-[0.98] cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#e8430a]/22 border-[#e8430a] text-white shadow-[0_0_14px_rgba(232,67,10,0.35)]'
+                        : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white hover:border-[#ff6b1a]/50'
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={pack.logoUrl}
+                      alt={pack.name}
+                      className="w-6 h-6 rounded object-contain shrink-0 bg-black/40 p-0.5"
+                    />
+                    <span className="font-condensed text-[11.5px] font-black uppercase tracking-wide truncate">
+                      {pack.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </RackModule>
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            {scenes.map((sc, idx) => {
-              const isActive = sc.id === activeSceneId;
-              const label = getShortSceneLabel(sc.name, sc.id);
-              const variant = getSceneVariant(sc.name, sc.id);
-              const num = String(idx + 1).padStart(2, '0');
-              return (
-                <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => onSelectScene(sc.id)}
-                  className={`rounded-lg overflow-hidden border text-left touch-manipulation transition active:scale-[0.98] cursor-pointer flex flex-col bg-[#110c09] ${
-                    isActive
-                      ? 'border-[#e8430a] ring-1 ring-[#e8430a]/60 shadow-[0_0_16px_rgba(232,67,10,0.34)]'
-                      : 'border-[#2d2119] hover:border-[#ff6b1a]/50'
-                  }`}
-                >
-                  <div className="relative w-full aspect-video overflow-hidden">
-                    <ScenePreviewGlyph variant={variant} count={sc.sources.length} />
-                    <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 border border-white/10 font-mono text-[8.5px] font-black text-[#fbbf24]">
-                      {num}
-                    </span>
-                    {isActive && (
-                      <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-[#e8430a] border border-[#fbbf24]/60 text-[8px] font-mono font-black uppercase tracking-wider text-white flex items-center gap-1 shadow">
-                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                        On Air
+          <RackModule
+            title="Scoreboard Overlay"
+            rightSlot={
+              <span className="font-mono text-[10px] font-black text-[#fbbf24]">
+                {SCOREBOARD_STYLES.find((s) => s.id === activeScoreboardStyle)?.label || 'Stadium Pill'}
+              </span>
+            }
+          >
+            <div className="grid grid-cols-3 gap-1.5">
+              {SCOREBOARD_STYLES.map((sb) => {
+                const isSelected = activeScoreboardStyle === sb.id;
+                return (
+                  <button
+                    key={sb.id}
+                    type="button"
+                    onClick={() => onSelectScoreboardStyle(sb.id)}
+                    className={`min-h-[36px] px-1.5 rounded-lg border font-condensed text-[10.5px] font-black uppercase tracking-wide touch-manipulation transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#e8430a]/24 border-[#e8430a] text-[#fbbf24] shadow-[0_0_12px_rgba(232,67,10,0.3)]'
+                        : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white hover:border-[#ff6b1a]/50'
+                    }`}
+                  >
+                    {sb.label}
+                  </button>
+                );
+              })}
+            </div>
+          </RackModule>
+
+          <RackModule
+            title={`Court Scenes (${scenes.length})`}
+            rightSlot={
+              <span className="font-mono text-[10px] font-black text-[#fbbf24]">
+                ON AIR #{Math.max(1, scenes.findIndex((s) => s.id === activeSceneId) + 1)}
+              </span>
+            }
+          >
+            <div className="grid grid-cols-2 gap-2">
+              {scenes.map((sc, idx) => {
+                const isActive = sc.id === activeSceneId;
+                const label = getShortSceneLabel(sc.name, sc.id);
+                const variant = getSceneVariant(sc.name, sc.id);
+                const tpl = getSceneLeagueTemplate(sc);
+                const num = String(idx + 1).padStart(2, '0');
+                return (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    onClick={() => onSelectScene(sc.id)}
+                    className={`rounded-lg overflow-hidden border text-left touch-manipulation transition active:scale-[0.98] cursor-pointer flex flex-col bg-[#110c09] ${
+                      isActive
+                        ? 'border-[#e8430a] ring-1 ring-[#e8430a]/60 shadow-[0_0_16px_rgba(232,67,10,0.34)]'
+                        : 'border-[#2d2119] hover:border-[#ff6b1a]/50'
+                    }`}
+                  >
+                    <div className="relative w-full aspect-video overflow-hidden">
+                      <ScenePreviewGlyph
+                        variant={variant}
+                        count={sc.sources.length}
+                        leagueId={tpl?.leagueId || activeLeaguePack}
+                        templateVariant={tpl?.variant}
+                        scoreboardStyle={activeScoreboardStyle}
+                      />
+                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 border border-white/10 font-mono text-[8.5px] font-black text-[#fbbf24]">
+                        {num}
                       </span>
-                    )}
-                  </div>
-                  <div className="px-2 py-1.5 bg-[#16100c] border-t border-[#261b14] flex items-center justify-between gap-1">
-                    <span
-                      className={`font-condensed text-[11.5px] font-black uppercase tracking-wide truncate ${
-                        isActive ? 'text-white' : 'text-[#d6cbbd]/85'
-                      }`}
-                    >
-                      {label}
-                    </span>
-                    <span className="font-mono text-[9px] text-[#d6cbbd]/45 shrink-0">{sc.sources.length}L</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </RackModule>
+                      {isActive && (
+                        <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-[#e8430a] border border-[#fbbf24]/60 text-[8px] font-mono font-black uppercase tracking-wider text-white flex items-center gap-1 shadow">
+                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                          On Air
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-2 py-1.5 bg-[#16100c] border-t border-[#261b14] flex items-center justify-between gap-1">
+                      <span
+                        className={`font-condensed text-[11.5px] font-black uppercase tracking-wide truncate ${
+                          isActive ? 'text-white' : 'text-[#d6cbbd]/85'
+                        }`}
+                      >
+                        {label}
+                      </span>
+                      <span className="font-mono text-[9px] text-[#d6cbbd]/45 shrink-0">{sc.sources.length}L</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 pt-1">
+              <button
+                type="button"
+                onClick={() => onAddScene(`Scene ${scenes.length + 1}`)}
+                className="min-h-[38px] rounded-lg bg-[#e8430a]/18 hover:bg-[#e8430a]/30 border border-[#e8430a]/55 text-[#ff6b1a] font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
+              >
+                <Plus size={13} strokeWidth={2.5} />
+                <span>New</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onDuplicateScene(editingSceneId)}
+                className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] hover:border-[#ff6b1a]/60 text-[#f2ede8] font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
+              >
+                <Copy size={12} />
+                <span>Copy</span>
+              </button>
+              <button
+                type="button"
+                disabled={scenes.length <= 1}
+                onClick={() => onDeleteScene(editingSceneId)}
+                className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] text-rose-300 disabled:opacity-40 font-condensed text-[11.5px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
+              >
+                <Trash2 size={12} />
+                <span>Del</span>
+              </button>
+            </div>
+          </RackModule>
+        </>
       )}
     </div>
   );

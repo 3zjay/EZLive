@@ -7,7 +7,23 @@ import { BroadcastRecorder, RecordingState } from '@/services/recorder';
 import { OverlayBridge } from '@/services/overlayBridge';
 import { scoreboardSync, resolveScoreboardSessionUser, isSyntheticBrandEmail } from '@/services/scoreboardSync';
 import { SceneStorage, DEFAULT_OBS_SCENES } from '@/services/sceneStorage';
-import { Scene, ScoreboardState, Source, SourceType, StreamSettings } from '@/types/broadcast';
+import {
+  ActiveScoreboardStyle,
+  LeaguePackId,
+  Scene,
+  ScoreboardState,
+  Source,
+  SourceType,
+  StreamSettings,
+} from '@/types/broadcast';
+import {
+  LEAGUE_PACKS,
+  SCOREBOARD_STYLES,
+  applyScoreboardStyleToScenes,
+  buildLeaguePackScenes,
+  getDefaultActiveSceneId,
+  getSceneLeagueTemplate,
+} from '@/services/leagueTemplates';
 import {
   BrandKit,
   ChatMessage,
@@ -493,13 +509,6 @@ export default function StudioPage() {
   const audioLevelInterval = useRef<NodeJS.Timeout | null>(null);
 
   // State: Core OBS & Streamlabs (persisted in browser storage)
-  const [scenes, setScenes] = useState<Scene[]>(() => SceneStorage.loadScenes() || DEFAULT_OBS_SCENES);
-  const [activeSceneId, setActiveSceneId] = useState<string>(() => scenes[0]?.id || 'scene-game');
-  const [previewSceneId, setPreviewSceneId] = useState<string>(() => scenes[1]?.id || scenes[0]?.id || 'scene-game');
-  const [isStudioMode, setIsStudioMode] = useState<boolean>(false);
-  const [bottomPanelMode, setBottomPanelMode] = useState<'obs' | 'streamlabs'>('obs');
-  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
-  const [scoreboard, setScoreboard] = useState<ScoreboardState>(INITIAL_SCOREBOARD);
   const [settings, setSettings] = useState<StreamSettings>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -512,6 +521,27 @@ export default function StudioPage() {
     }
     return DEFAULT_SETTINGS;
   });
+  const [activeLeaguePack, setActiveLeaguePack] = useState<LeaguePackId>(() => {
+    const candidate = settings.activeLeaguePack;
+    return candidate && candidate in LEAGUE_PACKS ? candidate : 'hoopculture';
+  });
+  const [activeScoreboardStyle, setActiveScoreboardStyle] = useState<ActiveScoreboardStyle>(() => {
+    const candidate = settings.activeScoreboardStyle;
+    return candidate && SCOREBOARD_STYLES.some((s) => s.id === candidate) ? candidate : 'scripps';
+  });
+  const [scenes, setScenes] = useState<Scene[]>(() => SceneStorage.loadScenes() || DEFAULT_OBS_SCENES);
+  const [activeSceneId, setActiveSceneId] = useState<string>(() => {
+    const defaultId = getDefaultActiveSceneId(activeLeaguePack);
+    return scenes.some((s) => s.id === defaultId) ? defaultId : scenes[0]?.id || 'scene-game';
+  });
+  const [previewSceneId, setPreviewSceneId] = useState<string>(() => {
+    const defaultId = getDefaultActiveSceneId(activeLeaguePack);
+    return scenes.some((s) => s.id === defaultId) ? defaultId : scenes[1]?.id || scenes[0]?.id || 'scene-game';
+  });
+  const [isStudioMode, setIsStudioMode] = useState<boolean>(false);
+  const [bottomPanelMode, setBottomPanelMode] = useState<'obs' | 'streamlabs'>('obs');
+  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
+  const [scoreboard, setScoreboard] = useState<ScoreboardState>(INITIAL_SCOREBOARD);
 
   const handleSaveSettings = (newSettings: StreamSettings) => {
     setSettings(newSettings);
@@ -855,12 +885,25 @@ export default function StudioPage() {
     }
     hydratedProfileKeyRef.current = profileKey;
 
+    const cloudLeagueCandidate = profile.streamSettings?.activeLeaguePack;
+    const cloudLeague: LeaguePackId | null =
+      cloudLeagueCandidate && cloudLeagueCandidate in LEAGUE_PACKS ? cloudLeagueCandidate : null;
+    if (cloudLeague) {
+      setActiveLeaguePack(cloudLeague);
+    }
+    const cloudSbCandidate = profile.streamSettings?.activeScoreboardStyle;
+    if (cloudSbCandidate && SCOREBOARD_STYLES.some((s) => s.id === cloudSbCandidate)) {
+      setActiveScoreboardStyle(cloudSbCandidate);
+    }
+
     if (profile.savedScenes && profile.savedScenes.length > 0) {
       const upgraded = SceneStorage.ensureLatestDefaultScenes(profile.savedScenes);
+      const preferredId = getDefaultActiveSceneId(cloudLeague || activeLeaguePack);
+      const nextActive = upgraded.find((s) => s.id === preferredId) || upgraded[0];
       setScenes(upgraded);
-      setActiveSceneId(upgraded[0].id);
-      setPreviewSceneId(upgraded[0].id);
-      compositorRef.current?.updateCurrentScene(upgraded[0]);
+      setActiveSceneId(nextActive.id);
+      setPreviewSceneId(nextActive.id);
+      compositorRef.current?.updateCurrentScene(nextActive);
     }
     const cloudFb = profile.connectedAccounts?.facebook || profile.streamSettings?.fbSettings;
     const cloudYt = profile.connectedAccounts?.youtube || profile.streamSettings?.ytSettings;
@@ -2343,6 +2386,42 @@ export default function StudioPage() {
   const resolvedSessionUser = resolveScoreboardSessionUser(settings.scoreboardSessionUser, user?.email);
   const isScoreboardConnected = scoreboard.syncSource !== undefined && scoreboard.syncSource !== 'manual';
 
+  const handleSelectLeaguePack = (pack: LeaguePackId) => {
+    const currentVariant = getSceneLeagueTemplate(activeScene)?.variant || 'live_nocam';
+    const nextScenes = buildLeaguePackScenes(pack, activeScoreboardStyle, resolvedSessionUser);
+    const matchingScene =
+      nextScenes.find((s) => getSceneLeagueTemplate(s)?.variant === currentVariant) ||
+      nextScenes.find((s) => s.id === getDefaultActiveSceneId(pack)) ||
+      nextScenes[0];
+
+    setActiveLeaguePack(pack);
+    handleSaveSettings({ ...settings, activeLeaguePack: pack });
+    updateScenes(nextScenes);
+    setActiveSceneId(matchingScene.id);
+    setPreviewSceneId(matchingScene.id);
+    setSelectedSourceId(null);
+    compositorRef.current?.setScene(
+      matchingScene,
+      settings.transitionDurationMs,
+      settings.transitionType
+    );
+    showStudioToast(`Loaded ${LEAGUE_PACKS[pack].name} 5-Scene Pack`, 'success');
+  };
+
+  const handleSelectScoreboardStyle = (style: ActiveScoreboardStyle) => {
+    const nextScenes = applyScoreboardStyleToScenes(scenes, style, resolvedSessionUser);
+    const label = SCOREBOARD_STYLES.find((s) => s.id === style)?.label || style;
+
+    setActiveScoreboardStyle(style);
+    handleSaveSettings({ ...settings, activeScoreboardStyle: style });
+    updateScenes(nextScenes);
+    const updatedActive = nextScenes.find((s) => s.id === activeSceneId);
+    if (updatedActive && compositorRef.current) {
+      compositorRef.current.updateCurrentScene(updatedActive);
+    }
+    showStudioToast(`Scoreboard: ${label}`, 'info');
+  };
+
   const toggleTheaterFallback = () => {
     if (!isPhone) {
       const nextOpen = !isTabletSidebarOpen;
@@ -2467,6 +2546,10 @@ export default function StudioPage() {
       showGrid={showStageGrid}
       onToggleGrid={() => setShowStageGrid((v) => !v)}
       sessionUser={resolvedSessionUser}
+      activeLeaguePack={activeLeaguePack}
+      onSelectLeaguePack={handleSelectLeaguePack}
+      activeScoreboardStyle={activeScoreboardStyle}
+      onSelectScoreboardStyle={handleSelectScoreboardStyle}
       layersSubMode={layersSubMode}
       onLayersSubModeChange={setLayersSubMode}
       scenes={scenes}
@@ -2645,6 +2728,10 @@ export default function StudioPage() {
               activeSceneId={activeSceneId}
               onSelectScene={handleSelectScene}
               onAddScene={handleAddScene}
+              activeLeaguePack={activeLeaguePack}
+              onSelectLeaguePack={handleSelectLeaguePack}
+              activeScoreboardStyle={activeScoreboardStyle}
+              onSelectScoreboardStyle={handleSelectScoreboardStyle}
               hasLeftSidebar={isTabletSidebarOpen}
             />
           )}

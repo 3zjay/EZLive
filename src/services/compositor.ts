@@ -1,5 +1,6 @@
-import { PerformanceProfile, Scene, ScoreboardSource, ScoreboardState, Source, TransitionType, VideoMediaSource } from '@/types/broadcast';
+import { LeagueTemplateSource, PerformanceProfile, Scene, ScoreboardSource, ScoreboardState, Source, TransitionType, VideoMediaSource } from '@/types/broadcast';
 import { BrandKit, ChatMessage, NewsTickerConfig, StageLayout, StreamlabsBanner } from '@/types/streamlabs';
+import { LEAGUE_PACKS, getSceneLeagueTemplate } from '@/services/leagueTemplates';
 
 export class VideoCompositor {
   private canvas: HTMLCanvasElement;
@@ -441,7 +442,7 @@ export class VideoCompositor {
       } else {
         ctx.globalAlpha = 1 - this.transitionAlpha;
       }
-      this.renderSceneSources(this.previousScene, isStream);
+      this.renderSceneSources(this.previousScene, isStream, timestamp);
       ctx.restore();
     }
 
@@ -459,7 +460,7 @@ export class VideoCompositor {
         ctx.globalAlpha = this.transitionAlpha;
       }
     }
-    this.renderSceneSources(this.currentScene, isStream);
+    this.renderSceneSources(this.currentScene, isStream, timestamp);
     ctx.restore();
 
     // 3.5 Instant Replay Slow-Mo Overlay (OBS Replay Buffer)
@@ -477,8 +478,8 @@ export class VideoCompositor {
       this.drawHighlightedChatCard(this.highlightedChat);
     }
 
-    // 6. Streamlabs Overlay Layer: Brand Kit Logo Watermark
-    if (this.brandKit.logoEnabled !== false && this.brandKit.logoUrl) {
+    // 6. Streamlabs Overlay Layer: Brand Kit Logo Watermark (skip when league template provides full broadcast branding)
+    if (this.brandKit.logoEnabled !== false && this.brandKit.logoUrl && !getSceneLeagueTemplate(this.currentScene)) {
       this.drawBrandLogo();
     }
 
@@ -488,15 +489,15 @@ export class VideoCompositor {
     }
   }
 
-  private renderSceneSources(scene: Scene, isStream: boolean) {
+  private renderSceneSources(scene: Scene, isStream: boolean, timestamp: number) {
     const sorted = [...scene.sources].sort((a, b) => a.zIndex - b.zIndex);
     for (const source of sorted) {
       if (!source.visible) continue;
-      this.renderSource(source, isStream);
+      this.renderSource(source, isStream, timestamp);
     }
   }
 
-  private renderSource(source: Source, isStream: boolean) {
+  private renderSource(source: Source, isStream: boolean, timestamp: number) {
     const { ctx } = this;
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, source.opacity ?? 1));
@@ -519,6 +520,9 @@ export class VideoCompositor {
         break;
       case 'color_solid':
         this.drawColorSolidSource(source);
+        break;
+      case 'league_template':
+        this.drawLeagueTemplateSource(source, timestamp);
         break;
       case 'browser_url':
         if (this.isBroadcastingOrRecording) {
@@ -2233,7 +2237,23 @@ export class VideoCompositor {
         theme,
         scale: 1,
       };
-      this.drawScoreboardSource(mockScoreboardSource);
+
+      const tpl = getSceneLeagueTemplate(this.currentScene);
+      if (tpl && (tpl.variant === 'live_pip' || tpl.variant === 'live_pip_small')) {
+        const safeW = tpl.variant === 'live_pip' ? 1920 - 448 - 96 : 1920 - 320 - 96;
+        const fitScale = width > safeW ? safeW / width : 1;
+        const zoneCenterX = 28 + safeW / 2;
+        const nativeBottom =
+          this.height -
+          (theme === 'fullscreen_bar' ? 32 : theme === 'nbc' ? 36 : theme === 'nba_classic' ? 29 : 38);
+        this.ctx.save();
+        this.ctx.translate(zoneCenterX - (this.width / 2) * fitScale, nativeBottom * (1 - fitScale));
+        this.ctx.scale(fitScale, fitScale);
+        this.drawScoreboardSource(mockScoreboardSource);
+        this.ctx.restore();
+      } else {
+        this.drawScoreboardSource(mockScoreboardSource);
+      }
     }
   }
 
@@ -2385,6 +2405,936 @@ export class VideoCompositor {
       ctx.fillStyle = '#38bdf8';
       ctx.font = 'bold 22px sans-serif';
       ctx.fillText(banner.subtitle, boxX + 36, boxY + 68);
+    }
+
+    ctx.restore();
+  }
+
+  // --- League Broadcast Template Source (60 FPS Native Canvas 2D) ---
+  private drawImageCover(
+    img: HTMLImageElement,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    zoom = 1,
+    panX = 0,
+    panY = 0
+  ) {
+    const { ctx } = this;
+    const iw = img.naturalWidth || 1920;
+    const ih = img.naturalHeight || 1080;
+    const iAspect = iw / Math.max(1, ih);
+    const tAspect = w / Math.max(1, h);
+    let sw = iw;
+    let sh = ih;
+    let sx = 0;
+    let sy = 0;
+    if (iAspect > tAspect) {
+      sw = ih * tAspect;
+      sx = (iw - sw) / 2;
+    } else {
+      sh = iw / tAspect;
+      sy = (ih - sh) / 2;
+    }
+    if (zoom > 1.001) {
+      const zW = sw / zoom;
+      const zH = sh / zoom;
+      sx += (sw - zW) / 2 + panX * ((sw - zW) / 2);
+      sy += (sh - zH) / 2 + panY * ((sh - zH) / 2);
+      sw = zW;
+      sh = zH;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  }
+
+  private drawImageContain(img: HTMLImageElement, x: number, y: number, w: number, h: number) {
+    const { ctx } = this;
+    const iw = img.naturalWidth || 1;
+    const ih = img.naturalHeight || 1;
+    const aspect = iw / Math.max(1, ih);
+    let dw = w;
+    let dh = dw / aspect;
+    if (dh > h) {
+      dh = h;
+      dw = dh * aspect;
+    }
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  }
+
+  private drawCornerBrackets(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    len: number,
+    thickness: number,
+    color: string
+  ) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thickness;
+    ctx.lineCap = 'square';
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(x, y + len);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + len, y);
+    // Top-right
+    ctx.moveTo(x + w - len, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + len);
+    // Bottom-right
+    ctx.moveTo(x + w, y + h - len);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x + w - len, y + h);
+    // Bottom-left
+    ctx.moveTo(x + len, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.lineTo(x, y + h - len);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawLeagueTemplateSource(source: LeagueTemplateSource, timestamp: number) {
+    const pack = LEAGUE_PACKS[source.leagueId] || LEAGUE_PACKS.hoopculture;
+    switch (source.variant) {
+      case 'intro':
+        this.drawLeagueIntroTemplate(source, pack, timestamp);
+        break;
+      case 'intermission':
+        this.drawLeagueIntermissionTemplate(source, pack, timestamp);
+        break;
+      case 'live_pip':
+        this.drawLeagueLiveChrome(pack, timestamp);
+        this.drawLeaguePipBox(source, pack, timestamp, 448, 252);
+        break;
+      case 'live_pip_small':
+        this.drawLeagueLiveChrome(pack, timestamp);
+        this.drawLeaguePipBox(source, pack, timestamp, 320, 180);
+        break;
+      case 'live_nocam':
+      default:
+        this.drawLeagueLiveChrome(pack, timestamp);
+        break;
+    }
+  }
+
+  private drawLeagueIntroTemplate(
+    source: LeagueTemplateSource,
+    pack: (typeof LEAGUE_PACKS)[keyof typeof LEAGUE_PACKS],
+    timestamp: number
+  ) {
+    const { ctx, width, height } = this;
+    const sb = this.scoreboard;
+    const bgImg = this.getOrLoadImage(pack.introBgUrl);
+
+    ctx.save();
+    // Base obsidian hardwood fill
+    const baseGrad = ctx.createRadialGradient(width / 2, height * 0.42, 120, width / 2, height / 2, width * 0.72);
+    baseGrad.addColorStop(0, '#1e110a');
+    baseGrad.addColorStop(0.55, '#0d0806');
+    baseGrad.addColorStop(1, '#080605');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Slow Ken Burns background image
+    if (bgImg) {
+      const kbZoom = 1.03 + 0.045 * (0.5 + 0.5 * Math.sin(timestamp / 9000));
+      const panX = 0.25 * Math.sin(timestamp / 13000);
+      const panY = 0.2 * Math.cos(timestamp / 15000);
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      this.drawImageCover(bgImg, 0, 0, width, height, kbZoom, panX, panY);
+      ctx.restore();
+    }
+
+    // Dark cinematic vignette
+    const vig = ctx.createRadialGradient(width / 2, height * 0.45, height * 0.22, width / 2, height / 2, width * 0.68);
+    vig.addColorStop(0, 'rgba(8, 6, 5, 0.28)');
+    vig.addColorStop(0.65, 'rgba(8, 6, 5, 0.62)');
+    vig.addColorStop(1, 'rgba(4, 3, 2, 0.90)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle rising golden embers (deterministic phase from timestamp)
+    const emberCount = this.lowCpuMode ? 10 : 24;
+    for (let i = 0; i < emberCount; i++) {
+      const seed = (i * 9301 + 49297) % 233280;
+      const rx = seed / 233280;
+      const speed = 28 + (i % 5) * 12;
+      const prog = ((timestamp / 1000) * (speed / height) + (i * 0.137)) % 1;
+      const ex = rx * width + Math.sin(timestamp / 1800 + i * 2.1) * 26;
+      const ey = height * (1.02 - prog * 1.06);
+      const er = 1.6 + (i % 4) * 0.9;
+      const alpha = Math.sin(prog * Math.PI) * (0.28 + (i % 3) * 0.16);
+      ctx.fillStyle = i % 3 === 0 ? `rgba(232, 67, 10, ${alpha})` : `rgba(251, 191, 36, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, er, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4px Fire -> Gold top hairline
+    const topLine = ctx.createLinearGradient(0, 0, width, 0);
+    topLine.addColorStop(0, pack.primary);
+    topLine.addColorStop(0.5, pack.accent);
+    topLine.addColorStop(1, pack.primary);
+    ctx.fillStyle = topLine;
+    ctx.fillRect(0, 0, width, 4);
+
+    // Top-center pulsing LIVE • GOING LIVE pill
+    const pillW = 320;
+    const pillH = 48;
+    const pillX = (width - pillW) / 2;
+    const pillY = 92;
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.86)';
+    this.roundRect(ctx, pillX, pillY, pillW, pillH, 24);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const pulse = 0.55 + 0.45 * Math.sin(timestamp / 280);
+    ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
+    ctx.beginPath();
+    ctx.arc(pillX + 34, pillY + pillH / 2, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 18px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const headline = (source.headline || 'GOING LIVE').toUpperCase();
+    ctx.fillText(`LIVE  •  ${headline}`, width / 2 + 12, pillY + pillH / 2 + 1);
+
+    // Eyebrow rule
+    const eyebrowY = 205;
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(width / 2 - 290, eyebrowY);
+    ctx.lineTo(width / 2 - 140, eyebrowY);
+    ctx.moveTo(width / 2 + 140, eyebrowY);
+    ctx.lineTo(width / 2 + 290, eyebrowY);
+    ctx.stroke();
+
+    ctx.fillStyle = pack.accent;
+    ctx.font = "800 19px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText(pack.eyebrow.toUpperCase(), width / 2, eyebrowY + 1);
+
+    // Hero crest lockup
+    const lockupY = 445;
+    const aura = ctx.createRadialGradient(width / 2, lockupY, 40, width / 2, lockupY, 420);
+    aura.addColorStop(0, 'rgba(251, 191, 36, 0.24)');
+    aura.addColorStop(0.45, 'rgba(232, 67, 10, 0.12)');
+    aura.addColorStop(1, 'rgba(8, 6, 5, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(width / 2 - 460, lockupY - 260, 920, 520);
+
+    const leagueLogo = this.getOrLoadImage(pack.logoUrl);
+    const hcLogo = this.getOrLoadImage(pack.hcLogoUrl);
+    const ezjLogo = this.getOrLoadImage(pack.ezjLogoUrl);
+
+    if (pack.isSoloBrand) {
+      if (leagueLogo) {
+        this.drawImageContain(leagueLogo, width / 2 - 220, lockupY - 175, 440, 310);
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = "900 88px 'Barlow Condensed', sans-serif";
+        ctx.fillText(pack.name.toUpperCase(), width / 2, lockupY);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = "900 44px 'Barlow Condensed', sans-serif";
+      ctx.fillText(pack.bugTag.toUpperCase(), width / 2, lockupY + 185);
+    } else {
+      // Collab 3-crest lockup: League Logo × HC Logo × 3ZJ Seal
+      if (leagueLogo) {
+        this.drawImageContain(leagueLogo, width / 2 - 470, lockupY - 140, 260, 260);
+      }
+      ctx.fillStyle = pack.accent;
+      ctx.font = "900 48px 'Barlow Condensed', sans-serif";
+      ctx.fillText('×', width / 2 - 165, lockupY);
+      if (hcLogo) {
+        this.drawImageContain(hcLogo, width / 2 - 125, lockupY - 135, 250, 250);
+      }
+      ctx.fillStyle = pack.accent;
+      ctx.font = "900 48px 'Barlow Condensed', sans-serif";
+      ctx.fillText('×', width / 2 + 165, lockupY);
+      if (ezjLogo) {
+        this.drawImageContain(ezjLogo, width / 2 + 210, lockupY - 120, 220, 220);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = "900 38px 'Barlow Condensed', sans-serif";
+      ctx.fillText(pack.bugTag.toUpperCase(), width / 2, lockupY + 182);
+    }
+
+    // Solo brand 3ZJ subtle production seal bottom-right
+    if (pack.isSoloBrand && ezjLogo) {
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      this.drawImageContain(ezjLogo, width - 132, height - 124, 84, 84);
+      ctx.restore();
+    }
+
+    // Live Matchup Bar at bottom
+    const barW = 1180;
+    const barH = 148;
+    const barX = (width - barW) / 2;
+    const barY = 810;
+
+    if (!this.lowCpuMode) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+      ctx.shadowBlur = 32;
+      ctx.shadowOffsetY = 10;
+    }
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.90)';
+    this.roundRect(ctx, barX, barY, barW, barH, 16);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, barX, barY, barW, barH, 16);
+    ctx.stroke();
+
+    // Top Fire -> Gold accent bar on matchup card
+    const barGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+    barGrad.addColorStop(0, pack.primary);
+    barGrad.addColorStop(0.5, pack.accent);
+    barGrad.addColorStop(1, pack.primary);
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(barX + 18, barY, barW - 36, 4);
+
+    const awayName = (sb.awayName || sb.awayTeam || 'AWAY TEAM').toUpperCase();
+    const homeName = (sb.homeName || sb.homeTeam || 'HOME TEAM').toUpperCase();
+    const awayColor = sb.awayColor || '#c8102e';
+    const homeColor = sb.homeColor || '#f5c842';
+
+    // Away team color tab + name
+    ctx.fillStyle = awayColor;
+    this.roundRect(ctx, barX + 34, barY + 34, 8, 52, 4);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 42px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(awayName, width / 2 - 78, barY + 60, 460);
+
+    // Center VS pill
+    ctx.fillStyle = pack.primary;
+    this.roundRect(ctx, width / 2 - 48, barY + 34, 96, 52, 10);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 28px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText('VS', width / 2, barY + 61);
+
+    // Home team name + color tab
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 42px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(homeName, width / 2 + 78, barY + 60, 460);
+    ctx.fillStyle = homeColor;
+    this.roundRect(ctx, barX + barW - 42, barY + 34, 8, 52, 4);
+    ctx.fill();
+
+    // Venue / Broadcast subtitle line
+    const venueTxt = (sb.rp2Value ?? sb.venue ?? '').trim();
+    const bcTxt = (sb.rp1Value ?? sb.broadcast ?? '').trim();
+    const subParts: string[] = [];
+    if (venueTxt && venueTxt !== '—' && venueTxt !== '-') subParts.push(venueTxt.toUpperCase());
+    if (bcTxt && bcTxt !== '—' && bcTxt !== '-') subParts.push(bcTxt.toUpperCase());
+    const subLine = subParts.length > 0 ? subParts.join('   •   ') : `${pack.name.toUpperCase()} BROADCAST NETWORK`;
+
+    ctx.fillStyle = pack.accent;
+    ctx.font = "800 18px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText(subLine, width / 2, barY + 116, barW - 80);
+
+    ctx.restore();
+  }
+
+  private drawLeagueIntermissionTemplate(
+    source: LeagueTemplateSource,
+    pack: (typeof LEAGUE_PACKS)[keyof typeof LEAGUE_PACKS],
+    timestamp: number
+  ) {
+    const { ctx, width, height } = this;
+    const sb = this.scoreboard;
+    const bgImg = this.getOrLoadImage(pack.intermissionBgUrl);
+
+    // Cutout live camera rectangle: (48, 204, 1180, 664)
+    const cutX = 48;
+    const cutY = 204;
+    const cutW = 1180;
+    const cutH = 664;
+
+    ctx.save();
+    // Clip strictly OUTSIDE the cutout using even-odd fill rule (never covers live camera inside!)
+    ctx.beginPath();
+    ctx.rect(0, 0, width, height);
+    ctx.rect(cutX, cutY, cutW, cutH);
+    ctx.clip('evenodd');
+
+    ctx.fillStyle = '#080605';
+    ctx.fillRect(0, 0, width, height);
+    if (bgImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      this.drawImageCover(bgImg, 0, 0, width, height, 1.02);
+      ctx.restore();
+    }
+    const dimGrad = ctx.createLinearGradient(0, 0, 0, height);
+    dimGrad.addColorStop(0, 'rgba(8, 6, 5, 0.76)');
+    dimGrad.addColorStop(0.5, 'rgba(8, 6, 5, 0.62)');
+    dimGrad.addColorStop(1, 'rgba(8, 6, 5, 0.86)');
+    ctx.fillStyle = dimGrad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+
+    ctx.save();
+    // 4px Fire -> Gold top hairline
+    const topLine = ctx.createLinearGradient(0, 0, width, 0);
+    topLine.addColorStop(0, pack.primary);
+    topLine.addColorStop(0.5, pack.accent);
+    topLine.addColorStop(1, pack.primary);
+    ctx.fillStyle = topLine;
+    ctx.fillRect(0, 0, width, 4);
+
+    // Top 112px Broadcast Header Bar
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.90)';
+    ctx.fillRect(0, 4, width, 108);
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+    ctx.fillRect(0, 111, width, 1.5);
+
+    const leagueLogo = this.getOrLoadImage(pack.logoUrl);
+    const hcLogo = this.getOrLoadImage(pack.hcLogoUrl);
+    const ezjLogo = this.getOrLoadImage(pack.ezjLogoUrl);
+
+    let brandX = 48;
+    if (pack.isSoloBrand) {
+      if (leagueLogo) {
+        this.drawImageContain(leagueLogo, brandX, 20, 76, 76);
+        brandX += 92;
+      }
+    } else {
+      if (leagueLogo) {
+        this.drawImageContain(leagueLogo, brandX, 22, 72, 72);
+        brandX += 84;
+      }
+      ctx.fillStyle = pack.accent;
+      ctx.font = "900 24px 'Barlow Condensed', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('×', brandX + 6, 58);
+      brandX += 22;
+      if (hcLogo) {
+        this.drawImageContain(hcLogo, brandX, 22, 72, 72);
+        brandX += 88;
+      }
+    }
+
+    ctx.fillStyle = pack.accent;
+    ctx.font = "800 13px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pack.eyebrow.toUpperCase(), brandX, 41);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 32px 'Barlow Condensed', sans-serif";
+    ctx.fillText(pack.bugTag.toUpperCase(), brandX, 70);
+
+    // Header Right: Live Intermission Badge
+    const pulse = 0.55 + 0.45 * Math.sin(timestamp / 280);
+    const hdrBadgeW = 248;
+    const hdrBadgeX = width - hdrBadgeW - 48;
+    ctx.fillStyle = 'rgba(232, 67, 10, 0.18)';
+    this.roundRect(ctx, hdrBadgeX, 34, hdrBadgeW, 48, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232, 67, 10, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
+    ctx.beginPath();
+    ctx.arc(hdrBadgeX + 26, 58, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 20px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText((source.headline || 'INTERMISSION').toUpperCase(), hdrBadgeX + hdrBadgeW / 2 + 12, 59);
+
+    // Gold Metallic Frame around the 1180x664 camera cutout
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(cutX - 1.5, cutY - 1.5, cutW + 3, cutH + 3);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cutX - 6, cutY - 6, cutW + 12, cutH + 12);
+    this.drawCornerBrackets(cutX - 9, cutY - 9, cutW + 18, cutH + 18, 28, 4, pack.primary);
+
+    // Subtle animated rim shimmer along top of cutout frame
+    const sweepPos = ((timestamp / 2600) % 1) * cutW;
+    const rimGrad = ctx.createLinearGradient(cutX + sweepPos - 140, cutY, cutX + sweepPos + 140, cutY);
+    rimGrad.addColorStop(0, 'rgba(251, 191, 36, 0)');
+    rimGrad.addColorStop(0.5, '#ffe8a3');
+    rimGrad.addColorStop(1, 'rgba(232, 67, 10, 0)');
+    ctx.fillStyle = rimGrad;
+    ctx.fillRect(cutX, cutY - 3, cutW, 3);
+
+    // Small tab strictly above cutout so it doesn't obscure camera
+    ctx.fillStyle = pack.primary;
+    this.roundRect(ctx, cutX, cutY - 36, 178, 30, [8, 8, 0, 0]);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 14px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText('COURTSIDE LIVE FEED', cutX + 89, cutY - 20);
+
+    // Right Info Panel (x: 1264, y: 204, w: 608, h: 664)
+    const pX = 1264;
+    const pY = 204;
+    const pW = 608;
+    const pH = 664;
+
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.92)';
+    this.roundRect(ctx, pX, pY, pW, pH, 16);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, pX, pY, pW, pH, 16);
+    ctx.stroke();
+
+    // Top Fire -> Gold bar on right panel
+    const pBar = ctx.createLinearGradient(pX, pY, pX + pW, pY);
+    pBar.addColorStop(0, pack.primary);
+    pBar.addColorStop(0.5, pack.accent);
+    pBar.addColorStop(1, pack.primary);
+    ctx.fillStyle = pBar;
+    ctx.fillRect(pX + 16, pY, pW - 32, 5);
+
+    // Title
+    ctx.fillStyle = pack.accent;
+    ctx.font = "900 18px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME UPDATE', pX + pW / 2, pY + 54);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 50px 'Barlow Condensed', sans-serif";
+    ctx.fillText((source.headline || 'INTERMISSION').toUpperCase(), pX + pW / 2, pY + 104);
+
+    // Divider
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+    ctx.fillRect(pX + 48, pY + 142, pW - 96, 1.5);
+
+    // Quarter & Clock Pill
+    const qLabel = this.formatOverlayPeriod(sb.quarter ?? sb.period);
+    const clkLabel = this.formatOverlayClock(sb);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    this.roundRect(ctx, pX + 144, pY + 174, pW - 288, 54, 27);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 28px 'Barlow Condensed', sans-serif";
+    ctx.fillText(`${qLabel}   •   ${clkLabel}`, pX + pW / 2, pY + 202);
+
+    // Away vs Home Live Scoreboard Cards
+    const awayColor = sb.awayColor || '#c8102e';
+    const homeColor = sb.homeColor || '#f5c842';
+    const awayName = (sb.awayAbbr || sb.awayName || sb.awayTeam || 'AWAY').toUpperCase();
+    const homeName = (sb.homeAbbr || sb.homeName || sb.homeTeam || 'HOME').toUpperCase();
+
+    const rowY = pY + 266;
+    const rowH = 104;
+    // Away row
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    this.roundRect(ctx, pX + 38, rowY, pW - 76, rowH, 12);
+    ctx.fill();
+    ctx.fillStyle = awayColor;
+    this.roundRect(ctx, pX + 38, rowY, 10, rowH, [12, 0, 0, 12]);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 32px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(awayName, pX + 70, rowY + rowH / 2 + 2, 310);
+    ctx.fillStyle = '#ffe8a3';
+    ctx.font = "700 66px 'Teko', 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'right';
+    ctx.fillText(`${sb.awayScore}`, pX + pW - 64, rowY + rowH / 2 + 6);
+
+    // Home row
+    const row2Y = rowY + rowH + 22;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    this.roundRect(ctx, pX + 38, row2Y, pW - 76, rowH, 12);
+    ctx.fill();
+    ctx.fillStyle = homeColor;
+    this.roundRect(ctx, pX + 38, row2Y, 10, rowH, [12, 0, 0, 12]);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 32px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(homeName, pX + 70, row2Y + rowH / 2 + 2, 310);
+    ctx.fillStyle = '#ffe8a3';
+    ctx.font = "700 66px 'Teko', 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'right';
+    ctx.fillText(`${sb.homeScore}`, pX + pW - 64, row2Y + rowH / 2 + 6);
+
+    // Venue / Broadcast line
+    const venueTxt = (sb.rp2Value ?? sb.venue ?? '').trim();
+    const bcTxt = (sb.rp1Value ?? sb.broadcast ?? '').trim();
+    const metaParts: string[] = [];
+    if (venueTxt && venueTxt !== '—' && venueTxt !== '-') metaParts.push(venueTxt.toUpperCase());
+    if (bcTxt && bcTxt !== '—' && bcTxt !== '-') metaParts.push(bcTxt.toUpperCase());
+
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.font = "800 18px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      metaParts.length > 0 ? metaParts.join('  •  ') : 'HOOP CULTURE BROADCAST',
+      pX + pW / 2,
+      pY + 542,
+      pW - 80
+    );
+
+    // Bottom HOOP CULTURE LIVE badge
+    const badgeW = 300;
+    const badgeH = 44;
+    const badgeX = pX + (pW - badgeW) / 2;
+    const badgeY = pY + 586;
+    ctx.fillStyle = pack.primary;
+    this.roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 8);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 20px 'Barlow Condensed', sans-serif";
+    ctx.fillText('HOOP CULTURE LIVE', pX + pW / 2, badgeY + badgeH / 2 + 1);
+
+    if (ezjLogo) {
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      this.drawImageContain(ezjLogo, pX + pW - 76, pY + pH - 68, 48, 48);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  private drawLeagueLiveChrome(
+    pack: (typeof LEAGUE_PACKS)[keyof typeof LEAGUE_PACKS],
+    timestamp: number
+  ) {
+    const { ctx, width } = this;
+    ctx.save();
+
+    // Top 2px Fire -> Gold hairline
+    const topLine = ctx.createLinearGradient(0, 0, width, 0);
+    topLine.addColorStop(0, pack.primary);
+    topLine.addColorStop(0.5, pack.accent);
+    topLine.addColorStop(1, pack.primary);
+    ctx.fillStyle = topLine;
+    ctx.fillRect(0, 0, width, 2);
+
+    // Top-Left Broadcast Bug (x: 32, y: 24)
+    const bugX = 32;
+    const bugY = 24;
+    const bugH = 66;
+    const logoZoneW = pack.isSoloBrand ? 58 : 114;
+
+    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
+    const tagW = Math.max(180, ctx.measureText(pack.bugTag.toUpperCase()).width + 26);
+    const bugW = 14 + 80 + logoZoneW + tagW;
+
+    if (!this.lowCpuMode) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 4;
+    }
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.88)';
+    this.roundRect(ctx, bugX, bugY, bugW, bugH, 10);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+
+    // Gold border
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.58)';
+    ctx.lineWidth = 1.5;
+    this.roundRect(ctx, bugX, bugY, bugW, bugH, 10);
+    ctx.stroke();
+
+    // 4px Fire Orange left stripe
+    ctx.fillStyle = pack.primary;
+    this.roundRect(ctx, bugX, bugY, 5, bugH, [10, 0, 0, 10]);
+    ctx.fill();
+
+    // Pulsing LIVE badge
+    const pulse = 0.55 + 0.45 * Math.sin(timestamp / 260);
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.92)';
+    this.roundRect(ctx, bugX + 14, bugY + 17, 68, 32, 6);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.7 + 0.3 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(bugX + 27, bugY + 33, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 15px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('LIVE', bugX + 37, bugY + 34);
+
+    // Logos
+    const leagueLogo = this.getOrLoadImage(pack.logoUrl);
+    const hcLogo = this.getOrLoadImage(pack.hcLogoUrl);
+    let curX = bugX + 94;
+    if (pack.isSoloBrand) {
+      if (leagueLogo) {
+        this.drawImageContain(leagueLogo, curX, bugY + 10, 46, 46);
+      }
+      curX += 58;
+    } else {
+      if (leagueLogo) {
+        this.drawImageContain(leagueLogo, curX, bugY + 11, 44, 44);
+      }
+      curX += 48;
+      ctx.fillStyle = pack.accent;
+      ctx.font = "900 16px 'Barlow Condensed', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.fillText('×', curX + 4, bugY + 34);
+      curX += 12;
+      if (hcLogo) {
+        this.drawImageContain(hcLogo, curX, bugY + 11, 44, 44);
+      }
+      curX += 54;
+    }
+
+    // Eyebrow + Bug Tag
+    ctx.fillStyle = pack.accent;
+    ctx.font = "800 11px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(pack.eyebrow.toUpperCase(), curX, bugY + 21);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
+    ctx.fillText(pack.bugTag.toUpperCase(), curX, bugY + 44);
+
+    // Top-Right Network Accent
+    const rightX = width - 32;
+    const netW = 248;
+    const netH = 38;
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.78)';
+    this.roundRect(ctx, rightX - netW, bugY, netW, netH, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = "800 14px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HD 1080P  •  LIVE BROADCAST', rightX - netW / 2, bugY + netH / 2 + 1);
+
+    // Glowing Fire -> Gold bar under top-right pill
+    const netBarGrad = ctx.createLinearGradient(rightX - netW, 0, rightX, 0);
+    netBarGrad.addColorStop(0, pack.primary);
+    netBarGrad.addColorStop(0.55, pack.accent);
+    netBarGrad.addColorStop(1, pack.primary);
+    ctx.fillStyle = netBarGrad;
+    ctx.fillRect(rightX - netW, bugY + netH + 5, netW, 4);
+
+    ctx.restore();
+  }
+
+  private drawLeaguePipBox(
+    source: LeagueTemplateSource,
+    pack: (typeof LEAGUE_PACKS)[keyof typeof LEAGUE_PACKS],
+    timestamp: number,
+    pipW: number,
+    pipH: number
+  ) {
+    const { ctx, width, height } = this;
+    const isSmall = pipW <= 360;
+    const pipX = width - pipW - 36;
+    const pipY = height - pipH - 36;
+    const radius = 10;
+
+    ctx.save();
+    // Outer drop shadow
+    if (!this.lowCpuMode) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.82)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 8;
+    }
+    ctx.fillStyle = '#080605';
+    this.roundRect(ctx, pipX, pipY, pipW, pipH, radius);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+
+    // Video / Standby interior clipped to rounded rect
+    ctx.save();
+    this.roundRect(ctx, pipX, pipY, pipW, pipH, radius);
+    ctx.clip();
+
+    const hasScreenShare =
+      this.screenShareElement &&
+      (this.screenShareElement.videoWidth > 0 || this.screenShareElement.readyState >= 2);
+    const hasCamera =
+      this.videoElement &&
+      (this.videoElement.videoWidth > 0 || this.videoElement.readyState >= 2);
+
+    if (hasScreenShare && this.screenShareElement) {
+      this.drawVideoAspectFit(this.screenShareElement, pipX, pipY, pipW, pipH, 'cover');
+    } else if (hasCamera && this.videoElement) {
+      // Zoomed & centered courtside cam fallback inside PiP
+      const vW = this.videoElement.videoWidth || 1920;
+      const vH = this.videoElement.videoHeight || 1080;
+      const tAspect = pipW / pipH;
+      const vAspect = vW / Math.max(1, vH);
+      let sw = vW;
+      let sh = vH;
+      if (vAspect > tAspect) {
+        sw = vH * tAspect;
+      } else {
+        sh = vW / tAspect;
+      }
+      const zoom = 1.22;
+      sw /= zoom;
+      sh /= zoom;
+      const sx = (vW - sw) / 2;
+      const sy = (vH - sh) / 2;
+      ctx.drawImage(this.videoElement, sx, sy, sw, sh, pipX, pipY, pipW, pipH);
+    } else {
+      // Branded COURTSIDE CAM standby card
+      const sbGrad = ctx.createRadialGradient(
+        pipX + pipW / 2,
+        pipY + pipH / 2,
+        18,
+        pipX + pipW / 2,
+        pipY + pipH / 2,
+        pipW * 0.72
+      );
+      sbGrad.addColorStop(0, '#1e120b');
+      sbGrad.addColorStop(1, '#080605');
+      ctx.fillStyle = sbGrad;
+      ctx.fillRect(pipX, pipY, pipW, pipH);
+
+      const leagueLogo = this.getOrLoadImage(pack.logoUrl);
+      if (leagueLogo) {
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        this.drawImageContain(
+          leagueLogo,
+          pipX + pipW * 0.25,
+          pipY + pipH * 0.18,
+          pipW * 0.5,
+          pipH * 0.5
+        );
+        ctx.restore();
+      }
+      ctx.fillStyle = pack.accent;
+      ctx.font = `900 ${isSmall ? 12 : 15}px 'Barlow Condensed', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        (source.camLabel || 'COURTSIDE CAM').toUpperCase(),
+        pipX + pipW / 2,
+        pipY + pipH * 0.78
+      );
+    }
+
+    // Subtle animated top & bottom Fire -> Gold specular rim sweeps
+    const phase = (timestamp / 2200) % 1;
+    const topSweepX = pipX + phase * (pipW + 180) - 90;
+    const topRim = ctx.createLinearGradient(topSweepX - 90, pipY, topSweepX + 90, pipY);
+    topRim.addColorStop(0, 'rgba(251, 191, 36, 0)');
+    topRim.addColorStop(0.5, '#ffe8a3');
+    topRim.addColorStop(1, 'rgba(232, 67, 10, 0)');
+    ctx.fillStyle = topRim;
+    ctx.fillRect(pipX, pipY, pipW, 4);
+
+    const botSweepX = pipX + (1 - phase) * (pipW + 180) - 90;
+    const botRim = ctx.createLinearGradient(botSweepX - 90, pipY + pipH, botSweepX + 90, pipY + pipH);
+    botRim.addColorStop(0, 'rgba(232, 67, 10, 0)');
+    botRim.addColorStop(0.5, '#fbbf24');
+    botRim.addColorStop(1, 'rgba(232, 67, 10, 0)');
+    ctx.fillStyle = botRim;
+    ctx.fillRect(pipX, pipY + pipH - 4, pipW, 4);
+
+    ctx.restore(); // end clip
+
+    // Metallic gold double border
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.90)';
+    ctx.lineWidth = 2.5;
+    this.roundRect(ctx, pipX, pipY, pipW, pipH, radius);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 232, 163, 0.35)';
+    ctx.lineWidth = 1;
+    this.roundRect(ctx, pipX - 4, pipY - 4, pipW + 8, pipH + 8, radius + 3);
+    ctx.stroke();
+
+    // L-corner brackets (Fire Orange / Gold)
+    this.drawCornerBrackets(pipX - 6, pipY - 6, pipW + 12, pipH + 12, isSmall ? 16 : 22, 3, pack.primary);
+
+    // Top-left pulsing COURTSIDE CAM tab
+    const tabW = isSmall ? 122 : 148;
+    const tabH = isSmall ? 22 : 26;
+    const tabX = pipX + 10;
+    const tabY = pipY - tabH / 2 - 1;
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.94)';
+    this.roundRect(ctx, tabX, tabY, tabW, tabH, 6);
+    ctx.fill();
+    ctx.strokeStyle = pack.primary;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const pulse = 0.55 + 0.45 * Math.sin(timestamp / 260);
+    ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
+    ctx.beginPath();
+    ctx.arc(tabX + 13, tabY + tabH / 2, isSmall ? 3.5 : 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${isSmall ? 10 : 12}px 'Barlow Condensed', sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText((source.camLabel || 'COURTSIDE CAM').toUpperCase(), tabX + 23, tabY + tabH / 2 + 0.5);
+
+    // Bottom-left crest pill (HC × LEAGUE)
+    const crestText = pack.isSoloBrand ? 'HOOP CULTURE' : `HC × ${pack.short}`;
+    ctx.font = `900 ${isSmall ? 10 : 12}px 'Barlow Condensed', sans-serif`;
+    const crestW = Math.max(isSmall ? 66 : 82, ctx.measureText(crestText).width + 20);
+    const crestH = isSmall ? 20 : 24;
+    ctx.fillStyle = 'rgba(8, 6, 5, 0.88)';
+    this.roundRect(ctx, pipX + 10, pipY + pipH - crestH - 8, crestW, crestH, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = pack.accent;
+    ctx.textAlign = 'center';
+    ctx.fillText(crestText, pipX + 10 + crestW / 2, pipY + pipH - crestH / 2 - 7.5);
+
+    // Bottom-right 3ZJ seal
+    const ezjLogo = this.getOrLoadImage(pack.ezjLogoUrl);
+    const sealSize = isSmall ? 26 : 34;
+    if (ezjLogo) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(8, 6, 5, 0.82)';
+      ctx.beginPath();
+      ctx.arc(pipX + pipW - sealSize / 2 - 10, pipY + pipH - sealSize / 2 - 8, sealSize / 2 + 3, 0, Math.PI * 2);
+      ctx.fill();
+      this.drawImageContain(ezjLogo, pipX + pipW - sealSize - 10, pipY + pipH - sealSize - 8, sealSize, sealSize);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = 'rgba(8, 6, 5, 0.88)';
+      this.roundRect(ctx, pipX + pipW - 46, pipY + pipH - crestH - 8, 36, crestH, 6);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${isSmall ? 10 : 11}px 'Barlow Condensed', sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('3ZJ', pipX + pipW - 28, pipY + pipH - crestH / 2 - 7.5);
     }
 
     ctx.restore();

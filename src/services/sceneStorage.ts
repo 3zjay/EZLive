@@ -1,214 +1,19 @@
 import { Scene } from '@/types/broadcast';
 
-const STORAGE_KEY = 'ezlive_scenes_v5';
+import { buildLeaguePackScenes } from '@/services/leagueTemplates';
+const STORAGE_KEY = 'ezlive_scenes_v6';
 
-export const DEFAULT_OBS_SCENES: Scene[] = [
-  {
-    id: 'scene-game-scripps',
-    name: '🏟️ Stadium Pill',
-    sources: [
-      {
-        id: 'src-cam-scripps',
-        name: 'Court Camera',
-        type: 'camera',
-        visible: true,
-        locked: true,
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 1,
-        fit: 'cover',
-        facingMode: 'environment',
-      },
-      {
-        id: 'src-overlay-scripps',
-        name: 'Stadium Pill Broadcast Overlay (/scripps)',
-        type: 'browser_url',
-        visible: true,
-        locked: true,
-        url: 'https://scoreboard.hoopculture.ca/scripps',
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 10,
-        syncDataBridge: true,
-      },
-    ],
-  },
-  {
-    id: 'scene-game-nba2',
-    name: '🏀 Scorebug 2',
-    sources: [
-      {
-        id: 'src-cam-nba2',
-        name: 'Court Camera',
-        type: 'camera',
-        visible: true,
-        locked: true,
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 1,
-        fit: 'cover',
-        facingMode: 'environment',
-      },
-      {
-        id: 'src-overlay-nba2',
-        name: 'NBA Scorebug 2 Overlay',
-        type: 'browser_url',
-        visible: true,
-        locked: true,
-        url: 'https://scoreboard.hoopculture.ca/nbaoverlay2',
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 10,
-        syncDataBridge: true,
-      },
-    ],
-  },
-  {
-    id: 'scene-game-fullscreen',
-    name: '📺 Lower Third',
-    sources: [
-      {
-        id: 'src-cam-fullscreen',
-        name: 'Court Camera',
-        type: 'camera',
-        visible: true,
-        locked: true,
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 1,
-        fit: 'cover',
-        facingMode: 'environment',
-      },
-      {
-        id: 'src-overlay-fullscreen',
-        name: 'Fullscreen Lower Third Overlay',
-        type: 'browser_url',
-        visible: true,
-        locked: true,
-        url: 'https://scoreboard.hoopculture.ca/fullscreen',
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 10,
-        syncDataBridge: true,
-      },
-    ],
-  },
-  {
-    id: 'scene-game-nbc',
-    name: '⚡ NBC Pro',
-    sources: [
-      {
-        id: 'src-cam-nbc',
-        name: 'Court Camera',
-        type: 'camera',
-        visible: true,
-        locked: true,
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 1,
-        fit: 'cover',
-        facingMode: 'environment',
-      },
-      {
-        id: 'src-overlay-nbc',
-        name: 'NBC Broadcast Scorebug Overlay',
-        type: 'browser_url',
-        visible: true,
-        locked: true,
-        url: 'https://scoreboard.hoopculture.ca/nbc',
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 10,
-        syncDataBridge: true,
-      },
-    ],
-  },
-  {
-    id: 'scene-game-classic',
-    name: '🏆 Classic NBA',
-    sources: [
-      {
-        id: 'src-cam-classic',
-        name: 'Court Camera',
-        type: 'camera',
-        visible: true,
-        locked: true,
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 1,
-        fit: 'cover',
-        facingMode: 'environment',
-      },
-      {
-        id: 'src-overlay-classic',
-        name: 'Classic NBA Scorebug Overlay',
-        type: 'browser_url',
-        visible: true,
-        locked: true,
-        url: 'https://scoreboard.hoopculture.ca/nbaoverlay',
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 10,
-        syncDataBridge: true,
-      },
-    ],
-  },
-  {
-    id: 'scene-court-only',
-    name: '🎥 Court Only',
-    sources: [
-      {
-        id: 'src-cam-court',
-        name: 'Court Camera',
-        type: 'camera',
-        visible: true,
-        locked: true,
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1080,
-        opacity: 1,
-        zIndex: 1,
-        fit: 'cover',
-        facingMode: 'environment',
-      },
-    ],
-  },
-];
+export const DEFAULT_OBS_SCENES: Scene[] = buildLeaguePackScenes('hoopculture', 'scripps');
 
 export class SceneStorage {
   public static ensureLatestDefaultScenes(scenes: Scene[]): Scene[] {
     if (!Array.isArray(scenes) || scenes.length === 0) return DEFAULT_OBS_SCENES;
+    const hasLeagueTemplate = scenes.some(
+      (s) => Array.isArray(s.sources) && s.sources.some((src) => src.type === 'league_template')
+    );
+    if (!hasLeagueTemplate) {
+      return DEFAULT_OBS_SCENES;
+    }
     let changed = false;
     const deduplicated = scenes.map((origScene) => {
       let scene = origScene;
@@ -244,22 +49,6 @@ export class SceneStorage {
       return filteredSources.length === scene.sources.length ? scene : { ...scene, sources: filteredSources };
     });
 
-    const hasScripps = deduplicated.some(
-      (s) =>
-        s.id === 'scene-game-scripps' ||
-        s.id === 'scene_scripps' ||
-        s.sources?.some(
-          (src) =>
-            (src.type === 'browser_url' && src.url?.toLowerCase().includes('/scripps')) ||
-            (src.type === 'scoreboard' && src.theme === 'scripps')
-        )
-    );
-    if (!hasScripps) {
-      const scrippsDefault = DEFAULT_OBS_SCENES.find((s) => s.id === 'scene-game-scripps');
-      if (scrippsDefault) {
-        return [scrippsDefault, ...deduplicated];
-      }
-    }
     return changed ? deduplicated : scenes;
   }
 
