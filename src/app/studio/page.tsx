@@ -1659,6 +1659,24 @@ export default function StudioPage() {
     [settings, startCamera]
   );
 
+  // Auto-switch between Front Cam ('user') and Rear Court Cam ('environment') when a scene declares its camera facingMode
+  const syncSceneCameraFacing = (targetScene?: Scene) => {
+    if (!targetScene || isScreenSharing) return;
+    const camSource = targetScene.sources.find(
+      (s): s is Extract<Source, { type: 'camera' }> => s.type === 'camera' && s.visible
+    );
+    const desired = camSource?.facingMode;
+    if (!desired || desired === facingModeRef.current) return;
+    setFacingMode(desired);
+    setSelectedVideoDeviceId('');
+    cameraLockRef.current = false;
+    startCamera(desired);
+    showStudioToast(
+      desired === 'user' ? 'Switched to Front Camera for Interview' : 'Switched to Rear Court Camera',
+      'info'
+    );
+  };
+
   // Scene Switching (Supports Direct Mode and OBS Studio Mode Preview)
   const handleSelectScene = (sceneId: string) => {
     if (isStudioMode) {
@@ -1673,6 +1691,7 @@ export default function StudioPage() {
     if (targetScene && compositorRef.current) {
       compositorRef.current.setScene(targetScene, settings.transitionDurationMs, settings.transitionType);
     }
+    syncSceneCameraFacing(targetScene);
   };
 
   const handleTriggerTransition = () => {
@@ -1682,6 +1701,7 @@ export default function StudioPage() {
       setActiveSceneId(targetScene.id);
       compositorRef.current.setScene(targetScene, settings.transitionDurationMs, settings.transitionType);
     }
+    syncSceneCameraFacing(targetScene);
   };
 
   const handleAddScene = (name: string) => {

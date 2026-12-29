@@ -351,8 +351,45 @@ export function buildLeaguePackScenes(
       ],
     },
     {
+      id: `scene-league-${leagueId}-interview`,
+      name: '3. Interview',
+      sources: [
+        {
+          id: `src-cam-${leagueId}-interview`,
+          name: 'Front Interview Camera',
+          type: 'camera',
+          visible: true,
+          locked: true,
+          x: 0,
+          y: 0,
+          width: 1920,
+          height: 1080,
+          opacity: 1,
+          zIndex: 1,
+          fit: 'cover',
+          facingMode: 'user',
+        },
+        {
+          id: `src-tpl-${leagueId}-interview`,
+          name: `${pack.name} Intermission Interview`,
+          type: 'league_template',
+          leagueId,
+          variant: 'interview',
+          headline: 'INTERMISSION INTERVIEW',
+          visible: true,
+          locked: true,
+          x: 0,
+          y: 0,
+          width: 1920,
+          height: 1080,
+          opacity: 1,
+          zIndex: 5,
+        },
+      ],
+    },
+    {
       id: `scene-league-${leagueId}-live-nocam`,
-      name: '3. Live Game',
+      name: '4. Live Game',
       sources: liveNoCamSources,
     },
   ];
@@ -402,7 +439,8 @@ export function applyScoreboardStyleToScenes(
     const isIntroOrIntermission =
       tpl?.variant === 'intro' ||
       tpl?.variant === 'intermission' ||
-      /(?:^|-)(intro|intermission)$/i.test(scene.id);
+      tpl?.variant === 'interview' ||
+      /(?:^|-)(intro|intermission|interview)$/i.test(scene.id);
 
     if (isIntroOrIntermission) {
       return scene;

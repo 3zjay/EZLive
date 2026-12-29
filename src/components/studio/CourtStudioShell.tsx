@@ -507,7 +507,7 @@ export const CourtBottomScenesDrawer: React.FC<CourtBottomScenesDrawerProps> = (
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {scenes.map((sc, idx) => {
               const isActive = sc.id === activeSceneId;
               const label = getShortSceneLabel(sc.name, sc.id);

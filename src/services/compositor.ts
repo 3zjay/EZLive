@@ -2506,6 +2506,9 @@ export class VideoCompositor {
       case 'intermission':
         this.drawLeagueIntermissionTemplate(source, pack, timestamp);
         break;
+      case 'interview':
+        this.drawLeagueInterviewTemplate(source, pack, timestamp);
+        break;
       case 'live_pip':
         this.drawLeagueLiveChrome(pack, timestamp);
         this.drawLeaguePipBox(source, pack, timestamp, 448, 252);
@@ -3075,6 +3078,239 @@ export class VideoCompositor {
       ctx.globalAlpha = 0.85;
       this.drawImageContain(ezjLogo, pX + pW - 76, pY + pH - 68, 48, 48);
       ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  private drawLeagueInterviewTemplate(
+    source: LeagueTemplateSource,
+    pack: (typeof LEAGUE_PACKS)[keyof typeof LEAGUE_PACKS],
+    timestamp: number
+  ) {
+    const { ctx, width, height } = this;
+    const sb = this.scoreboard;
+    ctx.save();
+
+    // Top 3px Fire -> Gold hairline
+    const topLine = ctx.createLinearGradient(0, 0, width, 0);
+    topLine.addColorStop(0, pack.primary);
+    topLine.addColorStop(0.5, pack.accent);
+    topLine.addColorStop(1, pack.primary);
+    ctx.fillStyle = topLine;
+    ctx.fillRect(0, 0, width, 3);
+
+    // Subtle bottom scrim for crisp lower-third legibility over gym lighting
+    const scrim = ctx.createLinearGradient(0, height - 260, 0, height);
+    scrim.addColorStop(0, 'rgba(8, 6, 5, 0)');
+    scrim.addColorStop(1, 'rgba(8, 6, 5, 0.72)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, height - 260, width, 260);
+
+    // Top-Left Interview Broadcast Bug
+    const bugX = 32;
+    const bugY = 24;
+    const bugH = 68;
+    const leagueLogo = this.getOrLoadImage(pack.logoUrl);
+    const hcLogo = this.getOrLoadImage(pack.hcLogoUrl);
+    const ezjLogo = this.getOrLoadImage(pack.ezjLogoUrl);
+    const logoZoneW = pack.isSoloBrand ? 58 : 114;
+
+    ctx.font = "900 22px 'Barlow Condensed', sans-serif";
+    const bugTagW = Math.max(210, ctx.measureText(pack.bugTag.toUpperCase()).width + 28);
+    const bugW = 14 + 80 + logoZoneW + bugTagW;
+
+    ctx.fillStyle = 'rgba(10, 7, 6, 0.86)';
+    this.roundRect(ctx, bugX, bugY, bugW, bugH, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.58)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = pack.primary;
+    this.roundRect(ctx, bugX, bugY, 5, bugH, [10, 0, 0, 10]);
+    ctx.fill();
+
+    // Pulsing red LIVE badge
+    const pulse = 0.55 + 0.45 * Math.sin(timestamp / 260);
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.92)';
+    this.roundRect(ctx, bugX + 14, bugY + 18, 68, 32, 6);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.7 + 0.3 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(bugX + 27, bugY + 34, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 15px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('LIVE', bugX + 37, bugY + 35);
+
+    let curX = bugX + 94;
+    if (pack.isSoloBrand) {
+      if (leagueLogo) {
+        this.drawImageContain(leagueLogo, curX, bugY + 11, 46, 46);
+      }
+      curX += 58;
+    } else {
+      if (leagueLogo) {
+        this.drawImageContain(leagueLogo, curX, bugY + 12, 44, 44);
+      }
+      ctx.fillStyle = pack.accent;
+      ctx.font = "900 20px 'Barlow Condensed', sans-serif";
+      ctx.fillText('×', curX + 47, bugY + 35);
+      if (hcLogo) {
+        this.drawImageContain(hcLogo, curX + 61, bugY + 12, 44, 44);
+      }
+      curX += 114;
+    }
+
+    ctx.fillStyle = pack.accent;
+    ctx.font = "800 12px 'Barlow Condensed', sans-serif";
+    ctx.fillText((source.headline || 'INTERMISSION INTERVIEW').toUpperCase(), curX, bugY + 23);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 24px 'Barlow Condensed', sans-serif";
+    ctx.fillText(pack.bugTag.toUpperCase(), curX, bugY + 46);
+
+    // Top-Right Compact Live Score Pill
+    const awayAbbr = (sb.awayAbbr || (sb.awayName || sb.awayTeam || 'AWAY').slice(0, 4)).toUpperCase();
+    const homeAbbr = (sb.homeAbbr || (sb.homeName || sb.homeTeam || 'HOME').slice(0, 4)).toUpperCase();
+    const awayScore = Number.isFinite(sb.awayScore) ? sb.awayScore : 0;
+    const homeScore = Number.isFinite(sb.homeScore) ? sb.homeScore : 0;
+    const awayColor = sb.awayColor || '#c8102e';
+    const homeColor = sb.homeColor || '#f5c842';
+    const periodLabel = sb.periodDisabled
+      ? ''
+      : `${sb.period && sb.period > 4 ? `OT${sb.period - 4}` : `Q${sb.period || 1}`}  ${sb.gameClock || '10:00'}`;
+
+    const spW = periodLabel ? 420 : 290;
+    const spH = 56;
+    const spX = width - spW - 32;
+    const spY = 24;
+
+    ctx.fillStyle = 'rgba(10, 7, 6, 0.88)';
+    this.roundRect(ctx, spX, spY, spW, spH, 28);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Away dot + abbr + score
+    ctx.fillStyle = awayColor;
+    ctx.beginPath();
+    ctx.arc(spX + 26, spY + spH / 2, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e5e7eb';
+    ctx.font = "800 20px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(awayAbbr, spX + 41, spY + spH / 2 + 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 26px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'right';
+    ctx.fillText(String(awayScore), spX + 132, spY + spH / 2 + 1);
+
+    // Dash
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.font = "900 20px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'center';
+    ctx.fillText('–', spX + 146, spY + spH / 2 + 1);
+
+    // Home score + abbr + dot
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 26px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(String(homeScore), spX + 160, spY + spH / 2 + 1);
+    ctx.fillStyle = '#e5e7eb';
+    ctx.font = "800 20px 'Barlow Condensed', sans-serif";
+    ctx.fillText(homeAbbr, spX + 198, spY + spH / 2 + 1);
+    ctx.fillStyle = homeColor;
+    ctx.beginPath();
+    ctx.arc(spX + 266, spY + spH / 2, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (periodLabel) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(spX + 286, spY + 14);
+      ctx.lineTo(spX + 286, spY + spH - 14);
+      ctx.stroke();
+
+      ctx.fillStyle = pack.accent;
+      ctx.font = "800 19px 'Barlow Condensed', sans-serif";
+      ctx.textAlign = 'center';
+      ctx.fillText(periodLabel, spX + 353, spY + spH / 2 + 1);
+    }
+
+    // Bottom Courtside Interview Lower-Third Bar
+    const ltX = 48;
+    const ltY = 896;
+    const ltW = width - 96;
+    const ltH = 136;
+
+    if (!this.lowCpuMode) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 8;
+    }
+    ctx.fillStyle = 'rgba(10, 7, 6, 0.88)';
+    this.roundRect(ctx, ltX, ltY, ltW, ltH, 14);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.5)';
+    ctx.lineWidth = 2;
+    this.roundRect(ctx, ltX, ltY, ltW, ltH, 14);
+    ctx.stroke();
+
+    // Left 5px Fire Orange stripe + top accent hairline
+    ctx.fillStyle = pack.primary;
+    this.roundRect(ctx, ltX, ltY, 6, ltH, [14, 0, 0, 14]);
+    ctx.fill();
+    const ltLine = ctx.createLinearGradient(ltX, ltY, ltX + ltW, ltY);
+    ltLine.addColorStop(0, pack.primary);
+    ltLine.addColorStop(0.5, pack.accent);
+    ltLine.addColorStop(1, pack.primary);
+    ctx.fillStyle = ltLine;
+    ctx.fillRect(ltX + 20, ltY, ltW - 40, 3);
+
+    // Eyebrow badge
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.55 + 0.45 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(ltX + 42, ltY + 34, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = pack.accent;
+    ctx.font = "800 18px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('COURTSIDE INTERVIEW  •  FRONT CAM', ltX + 58, ltY + 35);
+
+    // Main title
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "900 42px 'Barlow Condensed', sans-serif";
+    ctx.fillText('INTERMISSION GUEST INTERVIEW', ltX + 34, ltY + 76);
+
+    // Live Matchup / Venue subtitle
+    const awayName = (sb.awayName || sb.awayTeam || 'AWAY').toUpperCase();
+    const homeName = (sb.homeName || sb.homeTeam || 'HOME').toUpperCase();
+    const venueTxt = (sb.rp2Value ?? sb.venue ?? '').trim();
+    const bcTxt = (sb.rp1Value ?? sb.broadcast ?? '').trim();
+    const subParts = [`${awayName} VS ${homeName}`];
+    if (venueTxt && venueTxt !== '—' && venueTxt !== '-') subParts.push(venueTxt.toUpperCase());
+    if (bcTxt && bcTxt !== '—' && bcTxt !== '-') subParts.push(bcTxt.toUpperCase());
+    ctx.fillStyle = 'rgba(229, 231, 235, 0.85)';
+    ctx.font = "700 19px 'Barlow Condensed', sans-serif";
+    ctx.fillText(subParts.join('   •   '), ltX + 34, ltY + 112, ltW - 320);
+
+    // Right side logos inside lower-third bar
+    const logoRightX = ltX + ltW - 34;
+    if (ezjLogo) {
+      this.drawImageContain(ezjLogo, logoRightX - 84, ltY + 26, 84, 84);
+    }
+    if (leagueLogo) {
+      this.drawImageContain(leagueLogo, logoRightX - 208, ltY + 22, 108, 92);
     }
 
     ctx.restore();

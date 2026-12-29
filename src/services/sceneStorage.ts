@@ -1,7 +1,7 @@
 import { Scene } from '@/types/broadcast';
 
 import { buildLeaguePackScenes } from '@/services/leagueTemplates';
-const STORAGE_KEY = 'ezlive_scenes_v7';
+const STORAGE_KEY = 'ezlive_scenes_v8';
 
 export const DEFAULT_OBS_SCENES: Scene[] = buildLeaguePackScenes('hoopculture', 'scripps');
 
@@ -33,9 +33,9 @@ export class SceneStorage {
 
     const deduplicated = withoutDefaultPip.map((origScene) => {
       let scene = origScene;
-      if (scene.name === '3. Live Game (No Cam)') {
+      if (scene.name === '3. Live Game (No Cam)' || scene.name === '3. Live Game') {
         changed = true;
-        scene = { ...scene, name: '3. Live Game' };
+        scene = { ...scene, name: '4. Live Game' };
       }
       if (!Array.isArray(scene.sources)) return scene;
       const staleRe = /([?&])user=isidro\.pascua(%40|@)gmail\.com&?/i;
@@ -68,6 +68,34 @@ export class SceneStorage {
       });
       return filteredSources.length === scene.sources.length ? scene : { ...scene, sources: filteredSources };
     });
+
+    const hasInterview = deduplicated.some(
+      (s) =>
+        Array.isArray(s.sources) &&
+        s.sources.some((src) => src.type === 'league_template' && src.variant === 'interview')
+    );
+
+    if (!hasInterview) {
+      const leagueTpl = deduplicated
+        .flatMap((s) => s.sources || [])
+        .find((src) => src.type === 'league_template');
+      if (leagueTpl && leagueTpl.type === 'league_template') {
+        const freshPack = buildLeaguePackScenes(leagueTpl.leagueId, 'scripps');
+        const interviewScene = freshPack.find((s) =>
+          s.sources.some((src) => src.type === 'league_template' && src.variant === 'interview')
+        );
+        if (interviewScene) {
+          const liveIdx = deduplicated.findIndex((s) => /-live-nocam$/i.test(s.id || ''));
+          const upgraded = [...deduplicated];
+          if (liveIdx >= 0) {
+            upgraded.splice(liveIdx, 0, interviewScene);
+          } else {
+            upgraded.push(interviewScene);
+          }
+          return upgraded;
+        }
+      }
+    }
 
     return changed ? deduplicated : scenes;
   }

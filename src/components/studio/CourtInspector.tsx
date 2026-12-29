@@ -211,6 +211,36 @@ export const ScenePreviewGlyph: React.FC<{
     );
   }
 
+  if (templateVariant === 'interview') {
+    return (
+      <div className="absolute inset-0 bg-gradient-to-b from-[#231915] via-[#17110e] to-[#0a0807] overflow-hidden">
+        {/* Top-left live bug pill */}
+        <div className="absolute top-1.5 left-1.5 px-1.5 py-[2px] rounded-full bg-black/80 border border-[#e8430a]/60 flex items-center gap-1">
+          <span className="w-1 h-1 rounded-full bg-rose-500" />
+          <span className="font-mono text-[5.5px] font-black tracking-wider text-white/90">{leagueShort}</span>
+        </div>
+        {/* Top-right mini score pill */}
+        <div className="absolute top-1.5 right-1.5 px-1.5 py-[2px] rounded-full bg-black/80 border border-[#fbbf24]/50 flex items-center gap-0.5">
+          <span className="w-1 h-1 rounded-full bg-[#c8102e]" />
+          <span className="w-3 h-[2px] rounded-full bg-white/80" />
+          <span className="w-1 h-1 rounded-full bg-[#fbbf24]" />
+        </div>
+        {/* Subtle front-cam portrait silhouette */}
+        <div className="absolute inset-0 flex items-center justify-center pb-2">
+          <div className="flex flex-col items-center gap-0.5 opacity-60">
+            <span className="w-3.5 h-3.5 rounded-full bg-[#fbbf24]/30 border border-[#fbbf24]/50" />
+            <span className="w-7 h-3 rounded-t-full bg-[#e8430a]/25 border-t border-x border-[#ff6b1a]/45" />
+          </div>
+        </div>
+        {/* Bottom Fire-Orange interview lower-third */}
+        <div className="absolute bottom-1.5 inset-x-1.5 h-3 rounded-[3px] bg-black/90 border border-[#fbbf24]/45 border-l-2 border-l-[#e8430a] px-1 flex flex-col justify-center gap-[2px]">
+          <span className="w-2/5 h-[2px] rounded-full bg-[#fbbf24]/85" />
+          <span className="w-3/4 h-[2px] rounded-full bg-white/85" />
+        </div>
+      </div>
+    );
+  }
+
   if (templateVariant === 'live_nocam' || templateVariant === 'live_pip' || templateVariant === 'live_pip_small') {
     const pipSize = templateVariant === 'live_pip' ? 'large' : templateVariant === 'live_pip_small' ? 'small' : null;
     return (

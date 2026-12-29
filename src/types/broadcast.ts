@@ -56,7 +56,7 @@ export type SourceType = 'camera' | 'browser_url' | 'image' | 'text' | 'scoreboa
 
 export type LeaguePackId = 'hoopculture' | 'afbl' | 'tnbl' | '6ixside';
 
-export type LeagueTemplateVariant = 'intro' | 'intermission' | 'live_nocam' | 'live_pip' | 'live_pip_small';
+export type LeagueTemplateVariant = 'intro' | 'intermission' | 'interview' | 'live_nocam' | 'live_pip' | 'live_pip_small';
 
 export type ActiveScoreboardStyle = 'scripps' | 'nbaoverlay2' | 'fullscreen' | 'nbc' | 'nbaoverlay' | 'none';
 
