@@ -55,7 +55,7 @@ interface CourtTopActionBarProps {
   isStreaming: boolean;
   recordingState: RecordingState;
   relayStats?: { connected: boolean; mbSent: string; status: string };
-  resolutionPreset: '720p30' | '1080p30' | '1080p60' | '4k30';
+  resolutionPreset: '720p30' | '1080p30' | '1080p60';
   hasPlatformConnected: boolean;
   isPopoverOpen: boolean;
   onOpenScoreboard: () => void;
@@ -89,21 +89,17 @@ export const CourtTopActionBar: React.FC<CourtTopActionBarProps> = ({
   onTogglePopover,
 }) => {
   const resLabel =
-    resolutionPreset === '4k30'
+    resolutionPreset === '720p30'
       ? compact
-        ? '4K•30'
-        : '4K • 30'
-      : resolutionPreset === '720p30'
+        ? '720p•30'
+        : '720p • 30'
+      : resolutionPreset === '1080p60'
         ? compact
-          ? '720p•30'
-          : '720p • 30'
-        : resolutionPreset === '1080p60'
-          ? compact
-            ? '1080p•60'
-            : '1080p • 60'
-          : compact
-            ? '1080p•30'
-            : '1080p • 30';
+          ? '1080p•60'
+          : '1080p • 60'
+        : compact
+          ? '1080p•30'
+          : '1080p • 30';
 
   const courtCode = getCourtShortCode(assignedCourt);
   const btnHeight = compact ? 'h-8' : 'h-9';

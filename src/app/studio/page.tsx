@@ -95,7 +95,7 @@ const DEFAULT_SETTINGS: StreamSettings = {
   streamKey: '',
   whipUrl: 'https://relay.hooptimes.live/whip',
   relayUrl: 'https://ezlive-relay.onrender.com',
-  targetResolution: '720p30',
+  targetResolution: '1080p60',
   performanceProfile: 'auto',
   enableReplayBuffer: false,
   recordingSettings: DEFAULT_RECORDING_SETTINGS,
@@ -533,6 +533,10 @@ export default function StudioPage() {
         if (saved) {
           const parsed = JSON.parse(saved);
           const merged: StreamSettings = { ...DEFAULT_SETTINGS, ...parsed };
+          // Normalize any retired '4k30' sensor preset back to smooth 1080p60 (4K is recording-only)
+          if ((merged.targetResolution as string) === '4k30') {
+            merged.targetResolution = '1080p60';
+          }
           if (!stingerUpgraded) {
             merged.transitionType = 'stinger';
             merged.transitionDurationMs = 2000;
@@ -711,7 +715,7 @@ export default function StudioPage() {
     contrast: 100,
     saturation: 100,
     mirror: false,
-    resolutionPreset: '1080p30',
+    resolutionPreset: '1080p60',
   });
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -1226,7 +1230,7 @@ export default function StudioPage() {
       facing: 'environment' | 'user' = 'environment',
       videoDevId?: string,
       audioDevId?: string,
-      resOverride?: '720p30' | '1080p30' | '1080p60' | '4k30'
+      resOverride?: '720p30' | '1080p30' | '1080p60'
     ) => {
       if (cameraLockRef.current) {
         console.warn('Camera lock active, awaiting current cycle...');
@@ -1262,26 +1266,54 @@ export default function StudioPage() {
           await new Promise((r) => setTimeout(r, 120));
         }
 
-        const activePreset = resOverride || settings.targetResolution || '1080p30';
-        const is4k = activePreset.startsWith('4k');
+        const activePreset = resOverride || settings.targetResolution || '1080p60';
         const is1080p = activePreset.startsWith('1080');
         const is60fps = activePreset.endsWith('60');
-        const targetW = is4k ? 3840 : is1080p ? 1920 : 1280;
-        const targetH = is4k ? 2160 : is1080p ? 1080 : 720;
+        const targetW = is1080p ? 1920 : 1280;
+        const targetH = is1080p ? 1080 : 720;
 
         const isMobileOrTablet =
           typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile|EZLiveAndroidApp/i.test(navigator.userAgent);
 
+        // Pick primary physical lens matching active facingMode ('environment' -> main back camera, 'user' -> main front camera)
+        let resolvedLensId = videoDevId !== undefined ? videoDevId : selectedVideoDeviceIdRef.current;
+        if (!resolvedLensId && isMobileOrTablet) {
+          try {
+            const avail = await navigator.mediaDevices.enumerateDevices();
+            const vInputs = avail.filter((d) => d.kind === 'videoinput' && d.deviceId);
+            if (facing === 'environment') {
+              const backs = vInputs.filter(
+                (d) =>
+                  /back|rear|environment/i.test(d.label || '') &&
+                  !/front|user|selfie/i.test(d.label || '')
+              );
+              const mainBack = backs.find(
+                (d) =>
+                  !/ultra|0\.5|0\.6|wide-angle|tele|periscope|3x|5x|10x|macro|depth|tof/i.test(
+                    d.label || ''
+                  )
+              );
+              resolvedLensId = (mainBack || backs[0])?.deviceId || '';
+            } else {
+              const fronts = vInputs.filter((d) => /front|user|selfie/i.test(d.label || ''));
+              const mainFront = fronts.find(
+                (d) => !/under|inner|depth|ir/i.test(d.label || '')
+              );
+              resolvedLensId = (mainFront || fronts[0])?.deviceId || '';
+            }
+          } catch {}
+        }
+
         let stream: MediaStream | null = null;
 
-        // Attempt 1: Hardware-appropriate resolution constraints with ideal deviceId (never exact on Fold/Android)
+        // Attempt 1: Exact primary lens ID for active Back/Front mode (or ideal facingMode fallback)
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
-              ...(videoDevId
-                ? { deviceId: { ideal: videoDevId } }
+              ...(resolvedLensId
+                ? { deviceId: { exact: resolvedLensId } }
                 : isMobileOrTablet
-                  ? { facingMode: { ideal: facing } }
+                  ? { facingMode: { exact: facing } }
                   : {}),
               width: { ideal: targetW },
               height: { ideal: targetH },
@@ -1427,19 +1459,6 @@ export default function StudioPage() {
           }
         }
 
-        if (is4k && vTrack && typeof vTrack.getSettings === 'function') {
-          try {
-            const vs = vTrack.getSettings();
-            if (vs.width && vs.height) {
-              if (vs.width >= 3000) {
-                showStudioToast(`4K UHD Camera locked (${vs.width}×${vs.height})`, 'success');
-              } else {
-                showStudioToast(`Lens max ${vs.width}×${vs.height} — will upscale to 4K on record`, 'info');
-              }
-            }
-          } catch {}
-        }
-
         // Update isolated VU meter stream ref & push live camera/mic swap to any connected WebRTC guest
         setHostMediaStream(stream);
         guestHostRef.current?.replaceHostStream(stream).catch(() => {});
@@ -1533,9 +1552,12 @@ export default function StudioPage() {
 
   const handleFlipCamera = useCallback(() => {
     const nextFacing = facingModeRef.current === 'environment' ? 'user' : 'environment';
+    facingModeRef.current = nextFacing;
+    selectedVideoDeviceIdRef.current = '';
     setFacingMode(nextFacing);
     setSelectedVideoDeviceId('');
-    startCamera(nextFacing);
+    cameraLockRef.current = false;
+    startCamera(nextFacing, '');
     showStudioToast(
       nextFacing === 'environment' ? 'Switched to Rear Court Camera' : 'Switched to Front Camera',
       'info'
@@ -1557,10 +1579,12 @@ export default function StudioPage() {
           prev.map((p) => (p.role === 'screenshare' ? { ...p, onStage: false, videoTrack: undefined } : p))
         );
       }
+      facingModeRef.current = mode;
+      selectedVideoDeviceIdRef.current = '';
       setFacingMode(mode);
       setSelectedVideoDeviceId('');
       cameraLockRef.current = false;
-      await startCamera(mode);
+      await startCamera(mode, '');
       showStudioToast(
         mode === 'environment' ? 'Switched to Rear Court Camera' : 'Switched to Front Camera',
         'info'
@@ -1673,11 +1697,23 @@ export default function StudioPage() {
 
   const handleSelectVideoDeviceStage = useCallback(
     (id: string) => {
+      selectedVideoDeviceIdRef.current = id;
       setSelectedVideoDeviceId(id);
+      if (id) {
+        const picked = videoDevices.find((d) => d.deviceId === id);
+        const label = picked?.label || '';
+        if (/front|user|selfie/i.test(label)) {
+          facingModeRef.current = 'user';
+          setFacingMode('user');
+        } else if (/back|rear|environment/i.test(label)) {
+          facingModeRef.current = 'environment';
+          setFacingMode('environment');
+        }
+      }
       cameraLockRef.current = false;
       startCamera(facingModeRef.current, id, selectedAudioDeviceIdRef.current);
     },
-    [startCamera]
+    [startCamera, videoDevices]
   );
 
   const handleRetryCameraStage = useCallback(() => {
@@ -1690,22 +1726,21 @@ export default function StudioPage() {
   }, [startCamera]);
 
   const handleSelectCameraResolutionStage = useCallback(
-    (preset: '720p30' | '1080p30' | '1080p60' | '4k30') => {
+    (preset: '720p30' | '1080p30' | '1080p60') => {
       setProCameraSettings((prev) => ({ ...prev, resolutionPreset: preset }));
       const nextSettings = { ...settings, targetResolution: preset };
       handleSaveSettings(nextSettings);
       if (compositorRef.current) {
         compositorRef.current.syncCameraFps(preset.endsWith('60') ? 60 : 30);
-        // Keep Android Fold preview lightweight (720p30) and upgrade resolution cleanly on record/stream
+        // Keep Android Fold preview lightweight (720p60) and upgrade resolution cleanly on record/stream
         const isAndroid =
           typeof navigator !== 'undefined' &&
           /Android|EZLiveAndroidApp/i.test(navigator.userAgent || '');
         if (!isAndroid) {
-          const is4k = preset === '4k30';
           const is1080 = preset.startsWith('1080');
           compositorRef.current.setStreamResolution(
-            is4k ? 1920 : is1080 ? 1920 : 1280,
-            is4k ? 1080 : is1080 ? 1080 : 720
+            is1080 ? 1920 : 1280,
+            is1080 ? 1080 : 720
           );
         }
       }
@@ -1728,10 +1763,12 @@ export default function StudioPage() {
     );
     const desired = camSource?.facingMode;
     if (!desired || desired === facingModeRef.current) return;
+    facingModeRef.current = desired;
+    selectedVideoDeviceIdRef.current = '';
     setFacingMode(desired);
     setSelectedVideoDeviceId('');
     cameraLockRef.current = false;
-    startCamera(desired);
+    startCamera(desired, '');
     showStudioToast(
       desired === 'user' ? 'Switched to Front Camera for Interview' : 'Switched to Rear Court Camera',
       'info'
@@ -2225,7 +2262,7 @@ export default function StudioPage() {
       setLastRecording(null);
       const recResPref = settings.recordingSettings?.resolution || 'match';
       const targetRecRes =
-        recResPref === '4k' || (recResPref === 'match' && proCameraSettings.resolutionPreset === '4k30')
+        recResPref === '4k'
           ? { width: 3840, height: 2160 }
           : recResPref === '1080p' || (recResPref === 'match' && proCameraSettings.resolutionPreset.startsWith('1080'))
             ? { width: 1920, height: 1080 }
@@ -2762,18 +2799,16 @@ export default function StudioPage() {
   );
 
   const handleCycleResolution = () => {
-    const order: Array<'720p30' | '1080p30' | '1080p60' | '4k30'> = ['720p30', '1080p30', '1080p60', '4k30'];
+    const order: Array<'720p30' | '1080p30' | '1080p60'> = ['720p30', '1080p30', '1080p60'];
     const idx = order.indexOf(proCameraSettings.resolutionPreset);
     const next = order[(idx + 1) % order.length];
     handleSelectCameraResolutionStage(next);
     const label =
-      next === '4k30'
-        ? '4K UHD • 30 FPS'
-        : next === '720p30'
-          ? '720p • 30 FPS'
-          : next === '1080p60'
-            ? '1080p • 60 FPS'
-            : '1080p • 30 FPS';
+      next === '720p30'
+        ? '720p • 30 FPS'
+        : next === '1080p60'
+          ? '1080p • 60 FPS'
+          : '1080p • 30 FPS';
     showStudioToast(`Camera set to ${label}`, 'info');
   };
 
@@ -2826,13 +2861,11 @@ export default function StudioPage() {
       onSelectCameraResolution={(preset) => {
         handleSelectCameraResolutionStage(preset);
         const label =
-          preset === '4k30'
-            ? '4K UHD • 30 FPS'
-            : preset === '720p30'
-              ? '720p • 30 FPS'
-              : preset === '1080p60'
-                ? '1080p • 60 FPS'
-                : '1080p • 30 FPS';
+          preset === '720p30'
+            ? '720p • 30 FPS'
+            : preset === '1080p60'
+              ? '1080p • 60 FPS'
+              : '1080p • 30 FPS';
         showStudioToast(`Camera set to ${label}`, 'info');
       }}
       showGrid={showStageGrid}

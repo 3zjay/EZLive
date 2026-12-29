@@ -662,7 +662,7 @@ interface CourtInspectorProps {
   cameraCapabilities: ProCameraCapabilities;
   proCameraSettings: ProCameraSettings;
   onUpdateProCamera: (partial: Partial<ProCameraSettings>) => void;
-  onSelectCameraResolution: (preset: '720p30' | '1080p30' | '1080p60' | '4k30') => void;
+  onSelectCameraResolution: (preset: '720p30' | '1080p30' | '1080p60') => void;
   showGrid: boolean;
   onToggleGrid: () => void;
 
@@ -882,10 +882,27 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
   const pickerRowCls =
     'relative w-full min-h-[44px] rounded-lg bg-[#110c09] hover:bg-[#1e1611] border border-[#2d2119] px-3 py-2 flex items-center justify-between gap-2 transition touch-manipulation cursor-pointer';
 
+  const rearDevices = videoDevices.filter(
+    (d) => /back|rear|environment/i.test(d.label || '') && !/front|user|selfie/i.test(d.label || '')
+  );
+  const frontDevices = videoDevices.filter((d) => /front|user|selfie/i.test(d.label || ''));
+  const filteredVideoDevices =
+    facingMode === 'environment' && rearDevices.length > 0
+      ? rearDevices
+      : facingMode === 'user' && frontDevices.length > 0
+        ? frontDevices
+        : videoDevices;
+  const autoLensLabel =
+    facingMode === 'environment'
+      ? 'Auto Back Primary'
+      : facingMode === 'user'
+        ? 'Auto Front Primary'
+        : 'Auto Primary Lens';
+
   const selectedDeviceLabel = (() => {
-    if (!selectedVideoDeviceId) return hasCamera ? 'Auto Primary Lens' : 'Tap to Connect';
+    if (!selectedVideoDeviceId) return hasCamera ? autoLensLabel : 'Tap to Connect';
     const found = videoDevices.find((d) => d.deviceId === selectedVideoDeviceId);
-    return found?.label || 'Selected Camera';
+    return found?.label || autoLensLabel;
   })();
 
   const selectedAudioLabel = (() => {
@@ -1046,14 +1063,13 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
               </button>
             </div>
 
-            {/* Direct 4-Key Capture Resolution Matrix (including 4K UHD Recording) */}
-            <div className="grid grid-cols-4 gap-1">
+            {/* Direct 3-Key Capture Resolution Matrix (4K is Recording-only for silky 60 FPS preview) */}
+            <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
                   { id: '720p30', main: '720p', sub: '30 FPS' },
                   { id: '1080p30', main: '1080p', sub: '30 FPS' },
                   { id: '1080p60', main: '1080p', sub: '60 FPS' },
-                  { id: '4k30', main: '4K', sub: 'UHD 30' },
                 ] as const
               ).map((p) => {
                 const active = proCameraSettings.resolutionPreset === p.id;
@@ -1093,9 +1109,9 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
               >
                 <option value="" className="bg-[#1b1511] text-white">
-                  {hasCamera ? 'Auto Primary Lens' : 'Reconnect Camera'}
+                  {hasCamera ? autoLensLabel : 'Reconnect Camera'}
                 </option>
-                {videoDevices.map((dev, idx) => (
+                {filteredVideoDevices.map((dev, idx) => (
                   <option key={dev.deviceId || idx} value={dev.deviceId} className="bg-[#1b1511] text-white">
                     {dev.label || `Camera ${idx + 1}`}
                   </option>

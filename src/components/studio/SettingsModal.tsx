@@ -457,7 +457,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })}
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1.5">
-                      4K UHD records locally at 3840×2160 (set Camera to <b>4K</b> in CAM tab for native sensor 4K). Live streaming stays 1080p/720p for Facebook/YouTube compatibility.
+                      4K UHD records locally at 3840×2160 while keeping your camera fast at 1080p 60 FPS. Live streaming stays 1080p/720p for Facebook/YouTube compatibility.
                     </p>
                   </div>
 

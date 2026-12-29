@@ -278,13 +278,13 @@ export class VideoCompositor {
     this.resolvedProfile = resolved;
 
     if (this.isAndroidDevice) {
-      // Android / Galaxy Z Fold fast-path: disable Skia 2D shadowBlur stalls & use crisp 720p30 preview backing store
+      // Android / Galaxy Z Fold fast-path: disable Skia 2D shadowBlur stalls, keep full 60 FPS fluidity & light 720p preview
       // (Recording & streaming automatically scale up to 1080p / 4K UHD when started)
       this.basePreviewWidth = 1280;
       this.basePreviewHeight = 720;
       this.renderWidth = 1280;
       this.renderHeight = 720;
-      this.targetFps = 30;
+      this.targetFps = 60;
       this.lowCpuMode = true;
     } else if (resolved === 'lite') {
       // Lite / Eco Mode: 720p @ 30 FPS, no expensive canvas shadow blurs, single-pass render
@@ -838,30 +838,11 @@ export class VideoCompositor {
   }
 
   private render(timestamp: number) {
-    // Throttle frame loop to targetFps (e.g. 30 FPS on Lite/Balanced/Android) so mobile GPUs stay cool & responsive
-    const targetIntervalMs = 1000 / (this.targetFps || 30);
+    // Throttle frame loop to targetFps (e.g. 60 FPS on Fold/iPad, 30 FPS on Lite/Balanced)
+    const targetIntervalMs = 1000 / (this.targetFps || 60);
     if (timestamp - this.lastRenderFrameTime < targetIntervalMs - 2) {
       return;
     }
-
-    // Android Fold optimization: skip redundant full-canvas redraw when idle if the physical camera frame hasn't advanced
-    if (
-      this.isAndroidDevice &&
-      !this.isBroadcastingOrRecording &&
-      !this.isTransitioning &&
-      !this.isReplaying &&
-      !this.tickerConfig.enabled &&
-      this.videoElement &&
-      this.videoElement.readyState >= 2
-    ) {
-      const vt = this.videoElement.currentTime;
-      if (vt === this.lastDrawnVideoTime && timestamp - this.lastIdleDrawMs < 110) {
-        return;
-      }
-      this.lastDrawnVideoTime = vt;
-      this.lastIdleDrawMs = timestamp;
-    }
-
     this.lastRenderFrameTime = timestamp;
 
     this.frameCount++;

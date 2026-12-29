@@ -241,7 +241,7 @@ export interface StreamSettings {
   streamKey: string;
   whipUrl: string;
   relayUrl?: string;
-  targetResolution: '4k30' | '1080p60' | '1080p30' | '720p60' | '720p30';
+  targetResolution: '1080p60' | '1080p30' | '720p60' | '720p30';
   performanceProfile?: PerformanceProfile;
   enableReplayBuffer?: boolean;
   recordingSettings?: RecordingSettings;
