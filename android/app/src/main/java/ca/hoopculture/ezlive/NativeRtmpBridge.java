@@ -11,6 +11,13 @@ import com.arthenica.ffmpegkit.ReturnCode;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -33,6 +40,10 @@ public class NativeRtmpBridge {
     private volatile boolean isStreaming = false;
     private long totalBytesSent = 0;
     private long lastHeartbeatTime = 0;
+
+    // Native MediaStore.Downloads file saver state (so WebView recordings save directly to Downloads/HoopCulture/)
+    private OutputStream saveFileStream = null;
+    private Uri saveFileUri = null;
 
     public NativeRtmpBridge(MainActivity activity, WebView webView) {
         this.activity = activity;
@@ -253,6 +264,94 @@ public class NativeRtmpBridge {
                 FFmpegKit.cancel(activeSession.getSessionId());
             } catch (Exception ignored) {}
             activeSession = null;
+        }
+    }
+
+    @JavascriptInterface
+    public String saveLocalFileStart(String filename, String mimeType) {
+        try {
+            if (saveFileStream != null) {
+                try { saveFileStream.close(); } catch (Exception ignored) {}
+                saveFileStream = null;
+            }
+            saveFileUri = null;
+
+            String safeName = (filename != null && !filename.trim().isEmpty())
+                ? filename.replaceAll("[^a-zA-Z0-9._-]", "_")
+                : "hoopculture_recording.mp4";
+            String safeMime = (mimeType != null && !mimeType.trim().isEmpty())
+                ? mimeType.split(";")[0].trim()
+                : "video/mp4";
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = activity.getContentResolver();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/HoopCulture");
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) {
+                    return "ERROR:MediaStore insert returned null";
+                }
+                OutputStream out = resolver.openOutputStream(uri);
+                if (out == null) {
+                    return "ERROR:Could not open MediaStore output stream";
+                }
+                saveFileUri = uri;
+                saveFileStream = out;
+                return "OK";
+            } else {
+                File dir = new File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "HoopCulture"
+                );
+                if (!dir.exists()) {
+                    dir.mkdirs();
+                }
+                File target = new File(dir, safeName);
+                saveFileStream = new FileOutputStream(target);
+                saveFileUri = Uri.fromFile(target);
+                return "OK";
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "saveLocalFileStart failed: " + e.getMessage());
+            return "ERROR:" + e.getMessage();
+        }
+    }
+
+    @JavascriptInterface
+    public boolean saveLocalFileChunk(String base64Chunk) {
+        if (saveFileStream == null || base64Chunk == null) return false;
+        try {
+            byte[] bytes = Base64.decode(base64Chunk, Base64.DEFAULT);
+            saveFileStream.write(bytes);
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "saveLocalFileChunk failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public String saveLocalFileFinish() {
+        try {
+            if (saveFileStream != null) {
+                saveFileStream.flush();
+                saveFileStream.close();
+                saveFileStream = null;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && saveFileUri != null) {
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.Downloads.IS_PENDING, 0);
+                activity.getContentResolver().update(saveFileUri, done, null, null);
+            }
+            saveFileUri = null;
+            return "OK";
+        } catch (Exception e) {
+            Log.e(TAG, "saveLocalFileFinish failed: " + e.getMessage());
+            return "ERROR:" + e.getMessage();
         }
     }
 

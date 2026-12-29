@@ -15,6 +15,7 @@ import {
   HardDrive,
   FolderOpen,
   Play,
+  Share2,
 } from 'lucide-react';
 import {
   RecordingFormatPreference,
@@ -52,6 +53,9 @@ interface SettingsModalProps {
   onPickSaveFolder?: () => Promise<void> | void;
   onClearSaveFolder?: () => void;
   onDownloadRecording?: () => void;
+  onShareRecording?: () => void;
+  canShareRecording?: boolean;
+  isLegacyAndroidApk?: boolean;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -75,6 +79,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onPickSaveFolder,
   onClearSaveFolder,
   onDownloadRecording,
+  onShareRecording,
+  canShareRecording = false,
+  isLegacyAndroidApk = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'video' | 'recording' | 'overlay' | 'facebook' | 'scenes'>('video');
   const [localSettings, setLocalSettings] = useState<StreamSettings>(settings);
@@ -492,6 +499,51 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* Audio / Video Lip-Sync Offset */}
+                  <div className="pt-2 border-t border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">
+                        Audio Sync Offset (Lip-Sync)
+                      </label>
+                      <span className="text-[10px] font-mono font-bold text-[#fbbf24]">
+                        +{recCfg.audioDelayMs || 0} ms
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[
+                        { ms: 0, label: '0ms Direct' },
+                        { ms: 100, label: '+100ms' },
+                        { ms: 150, label: '+150ms' },
+                        { ms: 250, label: '+250ms' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.ms}
+                          type="button"
+                          onClick={() => updateRec({ audioDelayMs: opt.ms })}
+                          className={`h-8 rounded-lg border text-[10.5px] font-bold cursor-pointer ${
+                            (recCfg.audioDelayMs || 0) === opt.ms
+                              ? 'bg-[#e8430a]/20 border-[#e8430a] text-[#fbbf24]'
+                              : 'bg-slate-900 border-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={600}
+                      step={10}
+                      value={recCfg.audioDelayMs || 0}
+                      onChange={(e) => updateRec({ audioDelayMs: Number(e.target.value) })}
+                      className="w-full accent-[#e8430a]"
+                    />
+                    <p className="text-[10px] text-slate-400">
+                      0ms uses direct zero-latency mic capture. If sound arrives slightly ahead of video on Android/mobile, try +100ms to +200ms.
+                    </p>
+                  </div>
                 </div>
 
                 {/* Filename & Behavior */}
@@ -566,14 +618,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         playsInline
                         className="w-full rounded-xl bg-black aspect-video border border-slate-800"
                       />
-                      <button
-                        type="button"
-                        onClick={() => onDownloadRecording?.()}
-                        className="w-full h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        <Download size={14} />
-                        <span>Save Recording Copy Now</span>
-                      </button>
+                      {isLegacyAndroidApk && (
+                        <div className="p-2.5 rounded-lg bg-amber-950/40 border border-amber-500/40 text-[10.5px] text-amber-200 leading-relaxed">
+                          This installed Android APK version blocks browser Downloads inside WebView. Tap <b>Share / Save</b> below, open <b>live.hoopculture.ca</b> in Android Chrome, or install the updated APK for direct <code>Downloads/HoopCulture</code> saving.
+                        </div>
+                      )}
+                      <div className={`grid gap-2 ${canShareRecording ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        <button
+                          type="button"
+                          onClick={() => onDownloadRecording?.()}
+                          className="h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Download size={14} />
+                          <span>Save to Downloads</span>
+                        </button>
+                        {canShareRecording && (
+                          <button
+                            type="button"
+                            onClick={() => onShareRecording?.()}
+                            className="h-9 rounded-xl bg-[#e8430a] hover:bg-[#ff5a1f] text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Share2 size={14} />
+                            <span>Share / Save</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <p className="text-[11px] text-slate-400">

@@ -2146,17 +2146,36 @@ export default function StudioPage() {
 
   const handleDownloadRecording = useCallback(async () => {
     if (!recorderRef.current) return;
+    if (recorderRef.current.isLegacyAndroidWebViewWithoutSaveBridge()) {
+      const shared = await recorderRef.current.shareRecording(buildRecordingFilenamePrefix());
+      if (shared) {
+        showStudioToast('Recording shared/saved!', 'success');
+      } else {
+        showStudioToast('Older APK blocks Downloads — open Settings → Recording to preview/share or open in Chrome.', 'warn');
+      }
+      return;
+    }
     const saved = await recorderRef.current.saveRecording(buildRecordingFilenamePrefix());
     if (!saved) {
       showStudioToast('No recording available to save yet.', 'warn');
       return;
     }
-    if (saved.location === 'folder') {
+    if (saved.location === 'android_downloads') {
+      showStudioToast(`Saved ${saved.filename} to Downloads/HoopCulture`, 'success');
+    } else if (saved.location === 'folder') {
       showStudioToast(`Saved ${saved.filename} to "${saveFolderName}"`, 'success');
     } else {
       showStudioToast(`Saved ${saved.filename} to Downloads`, 'success');
     }
   }, [buildRecordingFilenamePrefix, saveFolderName, showStudioToast]);
+
+  const handleShareRecording = useCallback(async () => {
+    if (!recorderRef.current) return;
+    const ok = await recorderRef.current.shareRecording(buildRecordingFilenamePrefix());
+    if (!ok) {
+      showStudioToast('File sharing cancelled or unsupported on this browser.', 'info');
+    }
+  }, [buildRecordingFilenamePrefix, showStudioToast]);
 
   const handleToggleRecording = async () => {
     if (!recorderRef.current || !compositorRef.current) {
@@ -2179,8 +2198,11 @@ export default function StudioPage() {
     } else {
       compositorRef.current.resumeAudio();
       setLastRecording(null);
-      const compositeStream = compositorRef.current.getCompositeStream(mediaStreamRef.current);
-      const success = recorderRef.current.start(compositeStream, settings.recordingSettings);
+      const { stream: recStream, cleanup } = compositorRef.current.createRecordingStream(
+        mediaStreamRef.current,
+        settings.recordingSettings?.audioDelayMs || 0
+      );
+      const success = recorderRef.current.start(recStream, settings.recordingSettings, cleanup);
       if (!success) {
         showStudioToast('Recording unavailable on this browser — check camera permissions.', 'warn');
       } else {
@@ -3127,6 +3149,9 @@ export default function StudioPage() {
         onPickSaveFolder={handlePickSaveFolder}
         onClearSaveFolder={handleClearSaveFolder}
         onDownloadRecording={handleDownloadRecording}
+        onShareRecording={handleShareRecording}
+        canShareRecording={Boolean(recorderRef.current?.canShareFile())}
+        isLegacyAndroidApk={Boolean(recorderRef.current?.isLegacyAndroidWebViewWithoutSaveBridge())}
         onSelectVideoDevice={(id) => {
           setSelectedVideoDeviceId(id);
           startCamera(facingMode, id, selectedAudioDeviceId);

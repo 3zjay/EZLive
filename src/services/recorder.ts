@@ -27,6 +27,7 @@ export const DEFAULT_RECORDING_SETTINGS: RecordingSettings = {
   includeTeamNames: true,
   autoDownloadOnStop: true,
   audioBitrateKbps: 192,
+  audioDelayMs: 0,
 };
 
 const QUALITY_BITRATE_MAP: Record<RecordingQualityPreset, number> = {
@@ -50,6 +51,28 @@ interface CustomDirectoryHandle {
   getFileHandle: (name: string, options: { create: boolean }) => Promise<DirectoryFileHandle>;
 }
 
+interface NativeSaveBridge {
+  saveLocalFileStart?: (filename: string, mimeType: string) => string;
+  saveLocalFileChunk?: (base64Chunk: string) => boolean;
+  saveLocalFileFinish?: () => string;
+}
+
+function getNativeBridge(): NativeSaveBridge | null {
+  if (typeof window === 'undefined') return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return ((window as any).EZLiveNativeRTMP as NativeSaveBridge) || null;
+}
+
+function arrayBufferToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode.apply(null, Array.from(slice));
+  }
+  return btoa(binary);
+}
+
 export class BroadcastRecorder {
   private mediaRecorder: MediaRecorder | null = null;
   private recordedChunks: Blob[] = [];
@@ -59,6 +82,9 @@ export class BroadcastRecorder {
   private totalBytes: number = 0;
   private selectedMimeType: string = '';
   private lastRecordingPreviewUrl: string | null = null;
+  private lastBlob: Blob | null = null;
+  private lastFilename: string = '';
+  private recordingCleanup: (() => void) | null = null;
   private saveDirHandle: CustomDirectoryHandle | null = null;
 
   // Rolling OBS Replay Buffer (self-contained 10-second clips)
@@ -73,6 +99,11 @@ export class BroadcastRecorder {
 
   public isCustomFolderSupported(): boolean {
     return typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+  }
+
+  public isLegacyAndroidWebViewWithoutSaveBridge(): boolean {
+    const bridge = getNativeBridge();
+    return Boolean(bridge && typeof bridge.saveLocalFileStart !== 'function');
   }
 
   public getSaveDirectoryName(): string {
@@ -94,7 +125,6 @@ export class BroadcastRecorder {
       }
       return null;
     } catch {
-      // User cancelled folder picker or browser denied access
       return null;
     }
   }
@@ -104,11 +134,11 @@ export class BroadcastRecorder {
   }
 
   public getLastRecordingInfo(): LastRecordingInfo | null {
-    if (!this.lastRecordingPreviewUrl || this.recordedChunks.length === 0) return null;
+    if (!this.lastRecordingPreviewUrl || !this.lastBlob) return null;
     const extension = this.selectedMimeType && this.selectedMimeType.includes('webm') ? 'webm' : 'mp4';
     return {
       url: this.lastRecordingPreviewUrl,
-      bytes: this.totalBytes,
+      bytes: this.lastBlob.size || this.totalBytes,
       mimeType: this.selectedMimeType || (extension === 'webm' ? 'video/webm' : 'video/mp4'),
       extension,
     };
@@ -175,9 +205,7 @@ export class BroadcastRecorder {
 
         rec.start(1000);
         this.replayRecorder = rec;
-      } catch {
-        // Ignore if device restricts dual MediaRecorder
-      }
+      } catch {}
     };
 
     startSegment();
@@ -222,7 +250,11 @@ export class BroadcastRecorder {
     return this.latestReplayBlobUrl;
   }
 
-  public start(stream: MediaStream, settings?: Partial<RecordingSettings>): boolean {
+  public start(
+    stream: MediaStream,
+    settings?: Partial<RecordingSettings>,
+    cleanup?: () => void
+  ): boolean {
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
       return false;
     }
@@ -233,6 +265,9 @@ export class BroadcastRecorder {
       URL.revokeObjectURL(this.lastRecordingPreviewUrl);
       this.lastRecordingPreviewUrl = null;
     }
+    this.lastBlob = null;
+    this.lastFilename = '';
+    this.recordingCleanup = cleanup || null;
 
     this.recordedChunks = [];
     this.totalBytes = 0;
@@ -263,6 +298,8 @@ export class BroadcastRecorder {
           this.mediaRecorder = new MediaRecorder(stream);
         } catch (fatalErr) {
           console.error('Fatal MediaRecorder initialization failure:', fatalErr);
+          this.recordingCleanup?.();
+          this.recordingCleanup = null;
           return false;
         }
       }
@@ -280,7 +317,6 @@ export class BroadcastRecorder {
       console.error('MediaRecorder error:', event);
     };
 
-    // Request data in 1-second chunks for reliability during long broadcasts
     this.mediaRecorder.start(1000);
     this.startTime = Date.now();
 
@@ -296,6 +332,8 @@ export class BroadcastRecorder {
     return new Promise((resolve) => {
       if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
         if (this.durationInterval) clearInterval(this.durationInterval);
+        this.recordingCleanup?.();
+        this.recordingCleanup = null;
         resolve(null);
         return;
       }
@@ -306,41 +344,115 @@ export class BroadcastRecorder {
           this.durationInterval = null;
         }
 
+        const extension = this.selectedMimeType && this.selectedMimeType.includes('webm') ? 'webm' : 'mp4';
         const finalBlob = new Blob(this.recordedChunks, {
-          type: this.selectedMimeType || 'video/mp4',
+          type: this.selectedMimeType || (extension === 'webm' ? 'video/webm' : 'video/mp4'),
         });
 
+        this.lastBlob = finalBlob.size > 0 ? finalBlob : null;
         if (this.lastRecordingPreviewUrl) {
           URL.revokeObjectURL(this.lastRecordingPreviewUrl);
         }
         this.lastRecordingPreviewUrl =
           finalBlob.size > 0 ? URL.createObjectURL(finalBlob) : null;
 
+        this.recordingCleanup?.();
+        this.recordingCleanup = null;
+
         this.notifyState();
-        resolve(finalBlob.size > 0 ? finalBlob : null);
+        resolve(this.lastBlob);
       };
 
       this.mediaRecorder.stop();
     });
   }
 
-  public async saveRecording(
-    filenamePrefix: string = 'hoopculture_game'
-  ): Promise<{ filename: string; location: 'folder' | 'downloads' } | null> {
-    if (this.recordedChunks.length === 0) return null;
-
-    const extension = this.selectedMimeType && this.selectedMimeType.includes('webm') ? 'webm' : 'mp4';
-    const blob = new Blob(this.recordedChunks, {
-      type: this.selectedMimeType || (extension === 'webm' ? 'video/webm' : 'video/mp4'),
-    });
-
+  private buildFilename(filenamePrefix: string, extension: string): string {
     const cleanPrefix =
       filenamePrefix.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') ||
       'hoopculture';
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const filename = `${cleanPrefix}_${timestamp}.${extension}`;
+    return `${cleanPrefix}_${timestamp}.${extension}`;
+  }
 
-    // Save directly to user-selected custom folder when supported and chosen (Chrome/Edge Desktop)
+  public canShareFile(): boolean {
+    if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function') {
+      return false;
+    }
+    try {
+      const testFile = new File([new Uint8Array([0])], 'test.mp4', { type: 'video/mp4' });
+      return navigator.canShare({ files: [testFile] });
+    } catch {
+      return false;
+    }
+  }
+
+  public async shareRecording(filenamePrefix: string = 'hoopculture'): Promise<boolean> {
+    if (!this.lastBlob && this.recordedChunks.length === 0) return false;
+    const extension = this.selectedMimeType && this.selectedMimeType.includes('webm') ? 'webm' : 'mp4';
+    const blob =
+      this.lastBlob ||
+      new Blob(this.recordedChunks, {
+        type: this.selectedMimeType || (extension === 'webm' ? 'video/webm' : 'video/mp4'),
+      });
+    const filename = this.lastFilename || this.buildFilename(filenamePrefix, extension);
+    try {
+      const file = new File([blob], filename, { type: blob.type || 'video/mp4' });
+      if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        await navigator.share({
+          title: 'Hoop Culture Live Recording',
+          files: [file],
+        });
+        return true;
+      }
+    } catch (err) {
+      console.warn('Native share cancelled or unsupported:', err);
+    }
+    return false;
+  }
+
+  public async saveRecording(
+    filenamePrefix: string = 'hoopculture_game'
+  ): Promise<{ filename: string; location: 'android_downloads' | 'folder' | 'downloads' } | null> {
+    if (!this.lastBlob && this.recordedChunks.length === 0) return null;
+
+    const extension = this.selectedMimeType && this.selectedMimeType.includes('webm') ? 'webm' : 'mp4';
+    const mimeType = this.selectedMimeType || (extension === 'webm' ? 'video/webm' : 'video/mp4');
+    const blob = this.lastBlob || new Blob(this.recordedChunks, { type: mimeType });
+    this.lastBlob = blob;
+
+    const filename = this.buildFilename(filenamePrefix, extension);
+    this.lastFilename = filename;
+
+    // Path 1: Native Android APK MediaStore.Downloads Bridge (writes straight to Downloads/HoopCulture/)
+    const bridge = getNativeBridge();
+    if (
+      bridge &&
+      typeof bridge.saveLocalFileStart === 'function' &&
+      typeof bridge.saveLocalFileChunk === 'function' &&
+      typeof bridge.saveLocalFileFinish === 'function'
+    ) {
+      try {
+        const res = bridge.saveLocalFileStart(filename, mimeType);
+        if (res === 'OK') {
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          const chunkSize = 256 * 1024;
+          for (let offset = 0; offset < buf.length; offset += chunkSize) {
+            const slice = buf.subarray(offset, offset + chunkSize);
+            const ok = bridge.saveLocalFileChunk(arrayBufferToBase64(slice));
+            if (!ok) throw new Error('Chunk write failed');
+          }
+          const fin = bridge.saveLocalFileFinish();
+          if (fin === 'OK') {
+            return { filename, location: 'android_downloads' };
+          }
+        }
+      } catch (err) {
+        console.warn('Native Android MediaStore save failed, falling back:', err);
+      }
+    }
+
+    // Path 2: User-selected Custom Save Folder (Chrome/Edge Desktop)
     if (this.saveDirHandle) {
       try {
         const fileHandle = await this.saveDirHandle.getFileHandle(filename, { create: true });
@@ -353,18 +465,25 @@ export class BroadcastRecorder {
       }
     }
 
-    const url = URL.createObjectURL(blob);
+    // Path 3: Browser Downloads (do NOT revoke blob URL prematurely on Android Chrome!)
+    const reusingPreviewUrl = Boolean(this.lastRecordingPreviewUrl);
+    const url = this.lastRecordingPreviewUrl || URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.style.display = 'none';
     a.href = url;
     a.download = filename;
+    a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
 
     setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 2000);
+      try {
+        document.body.removeChild(a);
+      } catch {}
+      if (!reusingPreviewUrl) {
+        URL.revokeObjectURL(url);
+      }
+    }, 60000);
 
     return { filename, location: 'downloads' };
   }

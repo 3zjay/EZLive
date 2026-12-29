@@ -225,6 +225,7 @@ export interface RecordingSettings {
   includeTeamNames: boolean;
   autoDownloadOnStop: boolean;
   audioBitrateKbps: 128 | 192 | 256;
+  audioDelayMs?: number;
 }
 
 export interface StreamSettings {

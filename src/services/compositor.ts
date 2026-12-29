@@ -643,6 +643,133 @@ export class VideoCompositor {
     return this.compositeStream;
   }
 
+  /**
+   * Builds a dedicated, fresh recording stream at t=0 so audio and video timestamps stay tightly locked.
+   * Uses a zero-latency cloned mic track when no WebRTC guest or lip-sync delay is active.
+   */
+  public createRecordingStream(
+    micStream?: MediaStream | null,
+    audioDelayMs: number = 0
+  ): { stream: MediaStream; cleanup: () => void } {
+    const canvasWithCapture = this.canvas as HTMLCanvasElement & {
+      captureStream?(fps?: number): MediaStream;
+      mozCaptureStream?(fps?: number): MediaStream;
+    };
+
+    const streamFps = this.targetFps || 30;
+    const canvasStream = canvasWithCapture.captureStream
+      ? canvasWithCapture.captureStream(streamFps)
+      : canvasWithCapture.mozCaptureStream
+        ? canvasWithCapture.mozCaptureStream(streamFps)
+        : new MediaStream();
+
+    const videoTrack = canvasStream.getVideoTracks()[0];
+    const tracks: MediaStreamTrack[] = videoTrack ? [videoTrack] : [];
+    const delaySec = Math.max(0, Math.min(0.8, (audioDelayMs || 0) / 1000));
+
+    const liveMicTrack =
+      micStream?.getAudioTracks().find((t) => t.readyState === 'live') || null;
+    const hasLiveGuestAudio = Boolean(
+      this.guestMediaStream?.getAudioTracks().some((t) => t.readyState === 'live')
+    );
+
+    // Fast zero-latency direct path: no Web Audio re-buffering when solo host mic at 100% and 0ms delay
+    if (
+      !hasLiveGuestAudio &&
+      delaySec === 0 &&
+      !this.isMicMuted &&
+      Math.abs((this.micVolumePercent ?? 100) - 100) < 1 &&
+      liveMicTrack
+    ) {
+      const clonedMic = liveMicTrack.clone();
+      tracks.push(clonedMic);
+      return {
+        stream: new MediaStream(tracks),
+        cleanup: () => {
+          try {
+            videoTrack?.stop();
+          } catch {}
+          try {
+            clonedMic.stop();
+          } catch {}
+        },
+      };
+    }
+
+    // Dedicated fresh AudioContext for this recording (avoids drifted clock from long-running preview ctx)
+    let recCtx: AudioContext | null = null;
+    let osc: OscillatorNode | null = null;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      recCtx = new AudioCtx({ latencyHint: 'interactive' });
+      recCtx.resume().catch(() => {});
+
+      const dest = recCtx.createMediaStreamDestination();
+      const delayNode = recCtx.createDelay(1.0);
+      delayNode.delayTime.value = delaySec;
+      delayNode.connect(dest);
+
+      // Silent keepalive clock ensures MP4/WebM muxer always receives continuous audio frames
+      osc = recCtx.createOscillator();
+      const silentGain = recCtx.createGain();
+      silentGain.gain.value = 0;
+      osc.connect(silentGain);
+      silentGain.connect(dest);
+      osc.start();
+
+      if (liveMicTrack && micStream) {
+        const micSrc = recCtx.createMediaStreamSource(new MediaStream([liveMicTrack]));
+        const micGain = recCtx.createGain();
+        micGain.gain.value = this.isMicMuted
+          ? 0
+          : Math.max(0, Math.min(2, (this.micVolumePercent ?? 100) / 100));
+        micSrc.connect(micGain);
+        micGain.connect(delayNode);
+      }
+
+      if (hasLiveGuestAudio && this.guestMediaStream) {
+        const guestAudioTracks = this.guestMediaStream
+          .getAudioTracks()
+          .filter((t) => t.readyState === 'live');
+        if (guestAudioTracks.length > 0) {
+          const guestSrc = recCtx.createMediaStreamSource(new MediaStream([guestAudioTracks[0]]));
+          const guestGain = recCtx.createGain();
+          guestGain.gain.value =
+            !this.guestAudioMuted && this.guestDisplayMode !== 'off' ? 1 : 0;
+          guestSrc.connect(guestGain);
+          guestGain.connect(delayNode);
+        }
+      }
+
+      const mixedTrack = dest.stream.getAudioTracks()[0];
+      if (mixedTrack) {
+        tracks.push(mixedTrack);
+      }
+    } catch (err) {
+      console.warn('Recording AudioContext mixer fallback:', err);
+      if (liveMicTrack) {
+        tracks.push(liveMicTrack.clone());
+      }
+    }
+
+    return {
+      stream: new MediaStream(tracks),
+      cleanup: () => {
+        try {
+          videoTrack?.stop();
+        } catch {}
+        try {
+          osc?.stop();
+        } catch {}
+        if (recCtx && recCtx.state !== 'closed') {
+          recCtx.close().catch(() => {});
+        }
+      },
+    };
+  }
+
   private render(timestamp: number) {
     // Throttle frame loop to targetFps (e.g. 30 FPS on Lite/Balanced) so laptops without discrete GPUs stay cool & responsive
     const targetIntervalMs = 1000 / (this.targetFps || 30);
