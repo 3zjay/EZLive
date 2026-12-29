@@ -2264,9 +2264,11 @@ export default function StudioPage() {
       const targetRecRes =
         recResPref === '4k'
           ? { width: 3840, height: 2160 }
-          : recResPref === '1080p' || (recResPref === 'match' && proCameraSettings.resolutionPreset.startsWith('1080'))
-            ? { width: 1920, height: 1080 }
-            : { width: 1280, height: 720 };
+          : recResPref === '2k'
+            ? { width: 2560, height: 1440 }
+            : recResPref === '1080p' || (recResPref === 'match' && proCameraSettings.resolutionPreset.startsWith('1080'))
+              ? { width: 1920, height: 1080 }
+              : { width: 1280, height: 720 };
       const effectiveRecSettings =
         targetRecRes.width >= 3000 &&
         settings.recordingSettings?.quality !== 'uhd4k_25m' &&
@@ -2276,7 +2278,17 @@ export default function StudioPage() {
               resolution: '4k' as const,
               quality: 'uhd4k_25m' as const,
             }
-          : settings.recordingSettings;
+          : targetRecRes.width >= 2400 &&
+              targetRecRes.width < 3000 &&
+              (settings.recordingSettings?.quality === 'standard_4m' ||
+                settings.recordingSettings?.quality === 'high_6m' ||
+                !settings.recordingSettings?.quality)
+            ? {
+                ...(settings.recordingSettings || DEFAULT_RECORDING_SETTINGS),
+                resolution: '2k' as const,
+                quality: 'ultra_15m' as const,
+              }
+            : settings.recordingSettings;
       const { stream: recStream, cleanup } = compositorRef.current.createRecordingStream(
         mediaStreamRef.current,
         effectiveRecSettings?.audioDelayMs || 0,
@@ -2288,10 +2300,12 @@ export default function StudioPage() {
       } else {
         const resTag =
           targetRecRes.width >= 3000
-            ? '4K UHD (3840×2160)'
-            : targetRecRes.width >= 1920
-              ? '1080p Full HD'
-              : '720p HD';
+            ? '4K UHD (30 FPS)'
+            : targetRecRes.width >= 2400
+              ? '2K QHD'
+              : targetRecRes.width >= 1920
+                ? '1080p Full HD'
+                : '720p HD';
         showStudioToast(`Recording ${resTag} — tap REC again to stop & save`, 'success');
       }
     }

@@ -419,12 +419,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="font-bold text-white text-xs uppercase tracking-wider mb-2">
                       Recording Resolution
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {(
                         [
-                          { id: 'match', title: 'Match Cam', sub: 'Same as sensor' },
-                          { id: '1080p', title: '1080p FHD', sub: '1920 × 1080' },
-                          { id: '4k', title: '4K UHD', sub: '3840 × 2160' },
+                          { id: 'match', title: 'Match Cam', sub: 'Same as cam' },
+                          { id: '1080p', title: '1080p FHD', sub: '1920×1080 • 60fps' },
+                          { id: '2k', title: '2K QHD', sub: '2560×1440 • Fast' },
+                          { id: '4k', title: '4K UHD', sub: '3840×2160 • 30fps' },
                         ] as { id: RecordingResolutionPreset; title: string; sub: string }[]
                       ).map((r) => {
                         const active = (recCfg.resolution || 'match') === r.id;
@@ -439,7 +440,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                 recCfg.quality !== 'uhd4k_25m' &&
                                 recCfg.quality !== 'uhd4k_35m'
                                   ? { quality: 'uhd4k_25m' }
-                                  : {}),
+                                  : r.id === '2k' &&
+                                      (recCfg.quality === 'standard_4m' || recCfg.quality === 'high_6m')
+                                    ? { quality: 'ultra_15m' }
+                                    : {}),
                               })
                             }
                             className={`p-2.5 rounded-xl border text-center transition cursor-pointer ${
@@ -457,7 +461,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })}
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1.5">
-                      4K UHD records locally at 3840×2160 while keeping your camera fast at 1080p 60 FPS. Live streaming stays 1080p/720p for Facebook/YouTube compatibility.
+                      4K UHD uses hardware H.264 at 30 FPS to prevent mobile lag (preview snaps back to 60 FPS when stopped). For fastest mobile recording above 1080p, try <b>2K QHD</b>.
                     </p>
                   </div>
 

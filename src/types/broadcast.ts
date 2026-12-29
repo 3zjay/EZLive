@@ -222,7 +222,7 @@ export type RecordingQualityPreset =
   | 'ultra_15m'
   | 'uhd4k_25m'
   | 'uhd4k_35m';
-export type RecordingResolutionPreset = 'match' | '1080p' | '4k';
+export type RecordingResolutionPreset = 'match' | '1080p' | '2k' | '4k';
 export type RecordingFormatPreference = 'auto' | 'mp4' | 'webm';
 
 export interface RecordingSettings {

@@ -147,26 +147,42 @@ export class BroadcastRecorder {
     };
   }
 
-  public getSupportedMimeType(formatPref: RecordingFormatPreference = 'auto'): string {
+  public getSupportedMimeType(
+    formatPref: RecordingFormatPreference = 'auto',
+    isHighRes: boolean = false
+  ): string {
     if (typeof MediaRecorder === 'undefined') {
       return '';
     }
 
-    const mp4Candidates = [
-      'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
-      'video/mp4; codecs="avc1"',
-      'video/mp4',
+    // IMPORTANT: Never try Baseline Level 3.0 (avc1.42E01E — max 720x576!) for 1080p/2K/4K or encoders fall back to CPU!
+    const mp4Candidates = isHighRes
+      ? [
+          'video/mp4; codecs="avc1.640033, mp4a.40.2"', // H.264 High Level 5.1 (Native 4K Hardware)
+          'video/mp4; codecs="avc1.64002A, mp4a.40.2"', // H.264 High Level 4.2 (1080p60/2K Hardware)
+          'video/mp4; codecs="avc1"',
+          'video/mp4',
+        ]
+      : [
+          'video/mp4; codecs="avc1.64002A, mp4a.40.2"',
+          'video/mp4; codecs="avc1"',
+          'video/mp4',
+        ];
+    const webmHardwareH264 = [
+      'video/webm; codecs="h264, opus"',
+      'video/webm; codecs="avc1, opus"',
+      'video/webm; codecs="h264"',
     ];
-    const webmCandidates = [
-      'video/webm; codecs="vp9, opus"',
+    const webmSoftwareFallback = [
       'video/webm; codecs="vp8, opus"',
+      'video/webm; codecs="vp9, opus"',
       'video/webm',
     ];
 
     const candidateTypes =
       formatPref === 'webm'
-        ? [...webmCandidates, ...mp4Candidates]
-        : [...mp4Candidates, ...webmCandidates];
+        ? [...webmHardwareH264, ...webmSoftwareFallback, ...mp4Candidates]
+        : [...mp4Candidates, ...webmHardwareH264, ...webmSoftwareFallback];
 
     for (const type of candidateTypes) {
       if (MediaRecorder.isTypeSupported(type)) {
@@ -272,13 +288,18 @@ export class BroadcastRecorder {
     this.lastFilename = '';
     this.recordingCleanup = cleanup || null;
 
+    const isHighRes = cfg.resolution === '4k' || cfg.resolution === '2k';
     this.recordedChunks = [];
     this.totalBytes = 0;
-    this.selectedMimeType = this.getSupportedMimeType(cfg.format);
+    this.selectedMimeType = this.getSupportedMimeType(cfg.format, isHighRes);
 
     const baseBitrate = QUALITY_BITRATE_MAP[cfg.quality] || 6_000_000;
     const effectiveBitrate =
-      cfg.resolution === '4k' && baseBitrate < 20_000_000 ? 25_000_000 : baseBitrate;
+      cfg.resolution === '4k' && baseBitrate < 20_000_000
+        ? 25_000_000
+        : cfg.resolution === '2k' && baseBitrate < 12_000_000
+          ? 15_000_000
+          : baseBitrate;
 
     const options: MediaRecorderOptions = {
       videoBitsPerSecond: effectiveBitrate,
@@ -324,7 +345,8 @@ export class BroadcastRecorder {
       console.error('MediaRecorder error:', event);
     };
 
-    this.mediaRecorder.start(1000);
+    // 2s chunk interval on 2K/4K reduces JS/IPC overhead during high-bitrate mobile recording
+    this.mediaRecorder.start(isHighRes ? 2000 : 1000);
     this.startTime = Date.now();
 
     this.durationInterval = setInterval(() => {
