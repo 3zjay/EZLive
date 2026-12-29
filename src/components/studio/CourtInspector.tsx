@@ -26,12 +26,13 @@ import {
   Type,
   Square,
   Tv,
-  Check,
   Volume2,
   VolumeX,
-  MoreVertical,
   RefreshCw,
   SwitchCamera,
+  Grid,
+  FlipHorizontal,
+  Flashlight,
 } from 'lucide-react';
 import { Scene, SourceType, TransitionType } from '@/types/broadcast';
 import {
@@ -79,20 +80,6 @@ export function getSceneVariant(name: string, id: string): 'scripps' | 'nba2' | 
   return 'custom';
 }
 
-/* Visual pill indicator used inside full-row clickable <button> toggles */
-const CourtSwitchVisual: React.FC<{ checked: boolean }> = ({ checked }) => (
-  <span
-    aria-hidden="true"
-    className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 border ${
-      checked
-        ? 'bg-[#e8430a] border-[#fbbf24]/60 justify-end'
-        : 'bg-[#2d2119] border-[#463325] justify-start'
-    }`}
-  >
-    <span className="w-5 h-5 rounded-full bg-white shadow-md block" />
-  </span>
-);
-
 const SOURCE_TYPES: { type: SourceType; label: string; icon: React.ReactNode }[] = [
   { type: 'camera', label: 'Camera Feed', icon: <Camera size={14} className="text-emerald-400" /> },
   { type: 'browser_url', label: 'Browser Overlay', icon: <Globe size={14} className="text-sky-400" /> },
@@ -108,7 +95,6 @@ export const ScenePreviewGlyph: React.FC<{ variant: ReturnType<typeof getSceneVa
   count,
 }) => (
   <div className="absolute inset-0 bg-gradient-to-b from-[#241a13] via-[#17110d] to-[#0c0907] overflow-hidden">
-    {/* Subtle hardwood court geometry */}
     <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-px bg-[#fbbf24]/[0.09]" />
     <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full border border-[#fbbf24]/[0.12]" />
     {variant === 'scripps' && (
@@ -164,6 +150,23 @@ export const ScenePreviewGlyph: React.FC<{ variant: ReturnType<typeof getSceneVa
   </div>
 );
 
+/* Reusable Hardware Rack Module Container */
+const RackModule: React.FC<{ title: string; rightSlot?: React.ReactNode; children: React.ReactNode }> = ({
+  title,
+  rightSlot,
+  children,
+}) => (
+  <section className="rounded-lg bg-[#16100c] border border-[#2c2018] overflow-hidden">
+    <div className="px-3 py-1.5 bg-[#1b140f] border-b border-[#2a1e16] flex items-center justify-between gap-2">
+      <h3 className="font-condensed text-[11px] font-black uppercase tracking-[0.15em] text-[#fbbf24]">
+        {title}
+      </h3>
+      {rightSlot}
+    </div>
+    <div className="p-2.5 space-y-2.5">{children}</div>
+  </section>
+);
+
 /* Original Hoop Culture 16-Segment Broadcast LED VU Console */
 const LED_SEGMENTS = 16;
 
@@ -194,17 +197,13 @@ const CourtAudioVuConsole: React.FC<CourtAudioVuConsoleProps> = ({
   };
 
   return (
-    <div className="rounded-xl bg-[#1b1511] border border-[#2d2119] p-3.5 space-y-3">
-      {/* Header + Gain Readout */}
+    <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <div className="text-[13px] font-bold text-[#f2ede8]">Court Mic Level</div>
-          <div className="text-[10px] font-mono uppercase tracking-wider text-[#d6cbbd]/60">
-            {muted ? 'Signal Muted' : effectiveLevel > 82 ? 'Peak Hot' : 'Broadcast Ready'}
-          </div>
+        <div className="text-[11px] font-mono uppercase tracking-wider text-[#d6cbbd]/70">
+          {muted ? 'Signal Muted' : effectiveLevel > 82 ? 'Peak Hot' : 'Broadcast Ready'}
         </div>
         <span
-          className={`px-2 py-0.5 rounded-md font-mono text-[12px] font-black border ${
+          className={`px-2 py-0.5 rounded font-mono text-[11px] font-black border ${
             muted
               ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
               : 'bg-[#e8430a]/15 border-[#ff6b1a]/40 text-[#fbbf24]'
@@ -214,13 +213,13 @@ const CourtAudioVuConsole: React.FC<CourtAudioVuConsoleProps> = ({
         </span>
       </div>
 
-      {/* 16-Segment LED Meter Bar */}
+      {/* 16-Segment LED Bar */}
       <div className="space-y-1">
         <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${LED_SEGMENTS}, minmax(0, 1fr))` }}>
           {Array.from({ length: LED_SEGMENTS }).map((_, i) => (
             <div
               key={i}
-              className={`h-4 rounded-[3px] transition-colors duration-75 ${getSegmentColor(i, i < activeCount)}`}
+              className={`h-4 rounded-[2px] transition-colors duration-75 ${getSegmentColor(i, i < activeCount)}`}
             />
           ))}
         </div>
@@ -232,9 +231,9 @@ const CourtAudioVuConsole: React.FC<CourtAudioVuConsoleProps> = ({
         </div>
       </div>
 
-      {/* Tactile Hardwood Gain Fader */}
-      <div className="pt-1 space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] text-[#d6cbbd]/75 font-medium">
+      {/* Tactile Gain Fader */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[11px] text-[#d6cbbd]/75 font-semibold">
           <span>Input Gain</span>
           <span className="font-mono text-[#f2ede8]">{volume}%</span>
         </div>
@@ -250,17 +249,17 @@ const CourtAudioVuConsole: React.FC<CourtAudioVuConsoleProps> = ({
         />
       </div>
 
-      {/* Full-Width Mute / Unmute Button */}
+      {/* Full-Width Kill-Switch Mute Button */}
       <button
         type="button"
         onClick={onToggleMute}
-        className={`w-full min-h-[46px] rounded-xl font-bold text-[13px] flex items-center justify-center gap-2 touch-manipulation transition active:scale-[0.99] border cursor-pointer ${
+        className={`w-full min-h-[44px] rounded-lg font-condensed text-[13px] font-black uppercase tracking-wider flex items-center justify-center gap-2 touch-manipulation transition active:scale-[0.99] border cursor-pointer ${
           muted
-            ? 'bg-rose-600/20 hover:bg-rose-600/30 border-rose-500/55 text-rose-200'
-            : 'bg-[#241b15] hover:bg-[#2d221b] border-[#3a2818] text-[#f2ede8]'
+            ? 'bg-rose-600 border-rose-300 text-white shadow-[0_0_16px_rgba(225,29,72,0.4)]'
+            : 'bg-[#221913] hover:bg-[#2c2018] border-[#3a2818] text-[#f2ede8]'
         }`}
       >
-        {muted ? <VolumeX size={17} /> : <Volume2 size={17} className="text-[#ff6b1a]" />}
+        {muted ? <VolumeX size={16} /> : <Volume2 size={16} className="text-[#ff6b1a]" />}
         <span>{muted ? 'Unmute Courtside Mic' : 'Mute Courtside Mic'}</span>
       </button>
     </div>
@@ -269,9 +268,6 @@ const CourtAudioVuConsole: React.FC<CourtAudioVuConsoleProps> = ({
 
 interface CourtInspectorProps {
   activeTab: StudioPanelTab;
-  bottomSafePadding?: boolean;
-  layersSubMode?: 'scoreboard' | 'layers';
-  onLayersSubModeChange?: (mode: 'scoreboard' | 'layers') => void;
 
   // Camera
   hasCamera: boolean;
@@ -347,9 +343,6 @@ interface CourtInspectorProps {
 export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
   const {
     activeTab,
-    bottomSafePadding = false,
-    layersSubMode: controlledLayersSubMode,
-    onLayersSubModeChange,
     hasCamera,
     facingMode,
     onSelectFacingMode,
@@ -361,7 +354,6 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     onSelectVideoDevice,
     onSelectAudioDevice,
     onRetryCamera,
-    onFlipCamera,
     onToggleScreenShare,
     cameraCapabilities,
     proCameraSettings,
@@ -371,10 +363,8 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     onToggleGrid,
     sessionUser,
     scenes,
-    activeSceneId,
     editingSceneId,
     selectedSourceId,
-    onSelectScene,
     onAddScene,
     onDuplicateScene,
     onDeleteScene,
@@ -410,13 +400,6 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     onToggleBanner,
   } = props;
 
-  const [internalLayersSubMode, setInternalLayersSubMode] = useState<'scoreboard' | 'layers'>('layers');
-  const layersSubMode = controlledLayersSubMode ?? internalLayersSubMode;
-  const setLayersSubMode = (mode: 'scoreboard' | 'layers') => {
-    setInternalLayersSubMode(mode);
-    onLayersSubModeChange?.(mode);
-  };
-  const [showSceneMenu, setShowSceneMenu] = useState(false);
   const [scoreboardSubMode, setScoreboardSubMode] = useState<'control' | 'shotclock' | 'camera'>('control');
   const [showAddLayerMenu, setShowAddLayerMenu] = useState(false);
   const [isProcessingLogo, setIsProcessingLogo] = useState(false);
@@ -449,15 +432,8 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
   const logoOpacity = Math.min(1, Math.max(0.2, brandKit.logoOpacity ?? 0.92));
   const logoWidth = Math.min(280, Math.max(60, brandKit.logoWidth || 140));
 
-  const rowCls =
-    'w-full min-h-[48px] rounded-xl bg-[#1b1511] hover:bg-[#241b15] border border-[#2d2119] px-3.5 py-2 flex items-center justify-between gap-2 transition touch-manipulation';
   const pickerRowCls =
-    'relative w-full min-h-[48px] rounded-xl bg-[#1b1511] hover:bg-[#241b15] border border-[#2d2119] px-3.5 py-2 flex items-center justify-between gap-2 transition touch-manipulation cursor-pointer';
-  const sectionLabelCls =
-    'text-[10px] font-black uppercase tracking-[0.16em] text-[#fbbf24]/80 px-1 pt-2.5 pb-1';
-  const bodyPad = bottomSafePadding
-    ? 'px-3.5 pb-[calc(6.2rem+env(safe-area-inset-bottom))]'
-    : 'px-3.5 pb-5';
+    'relative w-full min-h-[44px] rounded-lg bg-[#110c09] hover:bg-[#1e1611] border border-[#2d2119] px-3 py-2 flex items-center justify-between gap-2 transition touch-manipulation cursor-pointer';
 
   const selectedDeviceLabel = (() => {
     if (!selectedVideoDeviceId) return hasCamera ? 'Auto Primary Lens' : 'Tap to Connect';
@@ -470,22 +446,6 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     const found = audioDevices.find((d) => d.deviceId === selectedAudioDeviceId);
     return found?.label || 'Selected Mic';
   })();
-
-  const resLabel =
-    proCameraSettings.resolutionPreset === '720p30'
-      ? '720p • 30fps'
-      : proCameraSettings.resolutionPreset === '1080p60'
-        ? '1080p • 60fps'
-        : '1080p • 30fps';
-
-  const positionLabel =
-    brandKit.logoPosition === 'top-left'
-      ? 'Top Left'
-      : brandKit.logoPosition === 'bottom-left'
-        ? 'Bottom Left'
-        : brandKit.logoPosition === 'bottom-right'
-          ? 'Bottom Right'
-          : 'Top Right';
 
   const handleLogoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -529,34 +489,12 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
     reader.readAsDataURL(file);
   };
 
-  // Dedicated full-height Scoreboard iframe mode inside `layers` tab
-  if (activeTab === 'layers' && layersSubMode === 'scoreboard') {
+  /* ════ TAB 2: DEDICATED LIVE SCOREBOARD ════ */
+  if (activeTab === 'scoreboard') {
     return (
-      <div
-        className={`w-full h-full flex flex-col bg-[#120e0b] text-[#f2ede8] select-none overflow-hidden px-3.5 pt-2.5 ${
-          bottomSafePadding ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]' : 'pb-3'
-        }`}
-      >
-        <div className="grid grid-cols-2 gap-1 bg-[#1b1511] border border-[#2d2119] p-1 rounded-xl shrink-0 mb-2.5">
-          <button
-            type="button"
-            onClick={() => setLayersSubMode('layers')}
-            className="h-9 rounded-lg text-[12px] font-bold text-[#d6cbbd]/75 hover:text-white flex items-center justify-center gap-1.5 touch-manipulation transition cursor-pointer"
-          >
-            <span>Layers ({sortedSources.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setLayersSubMode('scoreboard')}
-            className="h-9 rounded-lg bg-[#e8430a] text-white text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-sm touch-manipulation transition cursor-pointer"
-          >
-            <Tv size={14} />
-            <span>Scoreboard</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0 pb-2">
-          <div className="flex items-center gap-1 bg-[#1b1511] border border-[#2d2119] p-0.5 rounded-xl flex-1">
+      <div className="w-full h-full flex flex-col bg-[#0d0907] text-[#f2ede8] select-none overflow-hidden p-2.5 gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="grid grid-cols-3 gap-1 bg-[#16100c] border border-[#2c2018] p-1 rounded-lg flex-1">
             {(
               [
                 { id: 'control', label: 'Control' },
@@ -568,10 +506,10 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 key={m.id}
                 type="button"
                 onClick={() => setScoreboardSubMode(m.id)}
-                className={`flex-1 h-9 rounded-lg text-[11px] font-bold touch-manipulation transition cursor-pointer ${
+                className={`h-8 rounded-md font-condensed text-[11px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
                   scoreboardSubMode === m.id
                     ? 'bg-[#e8430a] text-white'
-                    : 'text-[#d6cbbd]/70 hover:text-white'
+                    : 'text-[#d6cbbd]/75 hover:text-white'
                 }`}
               >
                 {m.label}
@@ -582,14 +520,14 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
             href={`/overlays/${scoreboardSubMode}.html?user=${encodeURIComponent(activeScoreUser)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-10 h-10 rounded-xl bg-[#1b1511] border border-[#2d2119] text-[#d6cbbd] hover:text-white flex items-center justify-center shrink-0 touch-manipulation"
-            title="Open in new tab"
+            className="w-10 h-10 rounded-lg bg-[#16100c] border border-[#2c2018] text-[#fbbf24] hover:border-[#ff6b1a]/60 flex items-center justify-center shrink-0 touch-manipulation"
+            title="Open Scoreboard in new tab"
           >
             <ExternalLink size={15} />
           </a>
         </div>
 
-        <div className="flex-1 min-h-0 rounded-2xl overflow-hidden border border-[#2d2119] bg-[#080605]">
+        <div className="flex-1 min-h-0 rounded-lg overflow-hidden border border-[#2c2018] bg-[#080605]">
           <iframe
             key={embeddedBoardUrl}
             src={embeddedBoardUrl}
@@ -603,46 +541,84 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
   }
 
   return (
-    <div className={`w-full h-full overflow-y-auto no-scrollbar bg-[#120e0b] text-[#f2ede8] select-none pt-2.5 space-y-2 ${bodyPad}`}>
-      {/* ════ TAB 1: COURT CAMERA ════ */}
+    <div className="w-full h-full overflow-y-auto no-scrollbar bg-[#0d0907] text-[#f2ede8] select-none p-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-2.5">
+      {/* ════ TAB 1: CAMERA CONTROL RACK ════ */}
       {activeTab === 'camera' && (
         <>
-          {/* Working Rear Court / Front Cam Switch */}
-          <div className="grid grid-cols-2 gap-2 pb-1">
-            <button
-              type="button"
-              onClick={() => onSelectFacingMode('environment')}
-              className={`min-h-[48px] rounded-xl bg-[#1b1511] flex items-center justify-center gap-2 text-[13px] font-bold touch-manipulation transition active:scale-[0.98] cursor-pointer ${
-                facingMode === 'environment' && !isScreenSharing
-                  ? 'border border-[#e8430a] text-white bg-[#e8430a]/15 shadow-[0_0_0_1px_rgba(232,67,10,0.3)]'
-                  : 'border border-[#2d2119] text-[#d6cbbd]/75 hover:text-white'
-              }`}
-            >
-              <Camera size={16} className={facingMode === 'environment' && !isScreenSharing ? 'text-[#ff6b1a]' : ''} />
-              <span>Rear Court</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectFacingMode('user')}
-              className={`min-h-[48px] rounded-xl bg-[#1b1511] flex items-center justify-center gap-2 text-[13px] font-bold touch-manipulation transition active:scale-[0.98] cursor-pointer ${
-                facingMode === 'user' && !isScreenSharing
-                  ? 'border border-[#e8430a] text-white bg-[#e8430a]/15 shadow-[0_0_0_1px_rgba(232,67,10,0.3)]'
-                  : 'border border-[#2d2119] text-[#d6cbbd]/75 hover:text-white'
-              }`}
-            >
-              <SwitchCamera size={16} className={facingMode === 'user' && !isScreenSharing ? 'text-[#ff6b1a]' : ''} />
-              <span>Front Cam</span>
-            </button>
-          </div>
+          <RackModule title="Camera Input & Mode">
+            {/* 2-Column Hardware Lens Keys */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onSelectFacingMode('environment')}
+                className={`rounded-lg border overflow-hidden touch-manipulation transition active:scale-[0.98] cursor-pointer ${
+                  facingMode === 'environment' && !isScreenSharing
+                    ? 'bg-[#22140d] border-[#e8430a] text-white'
+                    : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white'
+                }`}
+              >
+                <div className={`h-1 w-full ${facingMode === 'environment' && !isScreenSharing ? 'bg-[#e8430a]' : 'bg-[#261b14]'}`} />
+                <div className="py-2.5 px-2 flex items-center justify-center gap-1.5 font-condensed text-[12px] font-black uppercase tracking-wider">
+                  <Camera size={14} className={facingMode === 'environment' && !isScreenSharing ? 'text-[#ff6b1a]' : ''} />
+                  <span>Rear Court</span>
+                </div>
+              </button>
 
-          <div className={sectionLabelCls}>Camera Feed</div>
-          <div className="space-y-2">
-            {/* Full-Row Native Lens Picker */}
+              <button
+                type="button"
+                onClick={() => onSelectFacingMode('user')}
+                className={`rounded-lg border overflow-hidden touch-manipulation transition active:scale-[0.98] cursor-pointer ${
+                  facingMode === 'user' && !isScreenSharing
+                    ? 'bg-[#22140d] border-[#e8430a] text-white'
+                    : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white'
+                }`}
+              >
+                <div className={`h-1 w-full ${facingMode === 'user' && !isScreenSharing ? 'bg-[#e8430a]' : 'bg-[#261b14]'}`} />
+                <div className="py-2.5 px-2 flex items-center justify-center gap-1.5 font-condensed text-[12px] font-black uppercase tracking-wider">
+                  <SwitchCamera size={14} className={facingMode === 'user' && !isScreenSharing ? 'text-[#ff6b1a]' : ''} />
+                  <span>Front Cam</span>
+                </div>
+              </button>
+            </div>
+
+            {/* Direct 3-Key Capture Resolution Matrix */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: '720p30', main: '720p', sub: '30 FPS' },
+                  { id: '1080p30', main: '1080p', sub: '30 FPS' },
+                  { id: '1080p60', main: '1080p', sub: '60 FPS' },
+                ] as const
+              ).map((p) => {
+                const active = proCameraSettings.resolutionPreset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onSelectCameraResolution(p.id)}
+                    className={`py-2 px-1 rounded-lg border flex flex-col items-center justify-center leading-none touch-manipulation transition cursor-pointer ${
+                      active
+                        ? 'bg-[#e8430a]/20 border-[#e8430a] text-white'
+                        : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/75 hover:text-white'
+                    }`}
+                  >
+                    <span className="font-mono text-[11px] font-black">{p.main}</span>
+                    <span className={`text-[8.5px] font-mono mt-0.5 ${active ? 'text-[#fbbf24]' : 'text-[#d6cbbd]/50'}`}>
+                      {p.sub}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Full-Row Native Physical Lens Selector */}
             <div className={pickerRowCls}>
-              <span className="text-[13px] font-semibold text-[#f2ede8] shrink-0">Camera Lens</span>
-              <span className="flex items-center gap-1 min-w-0 text-[13px] font-semibold text-[#ff6b1a]">
-                <span className="truncate max-w-[140px]">{selectedDeviceLabel}</span>
-                <ChevronsUpDown size={14} className="shrink-0 opacity-80" />
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#d6cbbd]/75 shrink-0">
+                Lens
+              </span>
+              <span className="flex items-center gap-1 min-w-0 text-[12px] font-bold text-[#ff6b1a]">
+                <span className="truncate max-w-[160px]">{selectedDeviceLabel}</span>
+                <ChevronsUpDown size={13} className="shrink-0 opacity-80" />
               </span>
               <select
                 value={selectedVideoDeviceId}
@@ -660,207 +636,37 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 ))}
               </select>
             </div>
+          </RackModule>
 
-            {/* Full-Row Native Resolution Picker */}
-            <div className={pickerRowCls}>
-              <span className="text-[13px] font-semibold text-[#f2ede8]">Resolution</span>
-              <span className="flex items-center gap-1 text-[13px] font-semibold text-[#ff6b1a]">
-                <span>{resLabel}</span>
-                <ChevronsUpDown size={14} className="shrink-0 opacity-80" />
-              </span>
-              <select
-                value={proCameraSettings.resolutionPreset}
-                onChange={(e) =>
-                  onSelectCameraResolution(e.target.value as '720p30' | '1080p30' | '1080p60')
-                }
-                aria-label="Select resolution and frame rate"
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-              >
-                <option value="720p30" className="bg-[#1b1511] text-white">720p • 30fps</option>
-                <option value="1080p30" className="bg-[#1b1511] text-white">1080p • 30fps</option>
-                <option value="1080p60" className="bg-[#1b1511] text-white">1080p • 60fps</option>
-              </select>
-            </div>
-
-            {/* Dedicated Screen Share Row */}
-            <button
-              type="button"
-              onClick={onToggleScreenShare}
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-            >
-              <span className="text-[13px] font-semibold text-[#f2ede8] flex items-center gap-2">
-                <Monitor size={15} className={isScreenSharing ? 'text-[#fbbf24]' : 'text-[#d6cbbd]/75'} />
-                <span>Screen Share</span>
-              </span>
-              <span
-                className={`text-[12px] font-bold px-2.5 py-1 rounded-lg ${
-                  isScreenSharing
-                    ? 'bg-[#e8430a]/25 text-[#fbbf24] border border-[#fbbf24]/40'
-                    : 'bg-[#241b15] text-[#ff6b1a]'
-                }`}
-              >
-                {isScreenSharing ? 'Active' : 'Start'}
-              </span>
-            </button>
-
-            {/* Quick Reconnect / Sync Row */}
-            <button
-              type="button"
-              onClick={onRetryCamera}
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-            >
-              <span className="text-[13px] font-semibold text-[#f2ede8] flex items-center gap-2">
-                <RefreshCw size={15} className="text-[#d6cbbd]/75" />
-                <span>Reconnect Camera</span>
-              </span>
-              <span className="text-[12px] font-bold text-[#ff6b1a]">Sync</span>
-            </button>
-
-            {/* Quick Flip Camera Row */}
-            <button
-              type="button"
-              onClick={onFlipCamera}
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-            >
-              <span className="text-[13px] font-semibold text-[#f2ede8] flex items-center gap-2">
-                <SwitchCamera size={15} className="text-[#d6cbbd]/75" />
-                <span>Flip Lens</span>
-              </span>
-              <span className="text-[12px] font-bold text-[#fbbf24]">
-                {facingMode === 'environment' ? 'Rear → Front' : 'Front → Rear'}
-              </span>
-            </button>
-          </div>
-
-          <div className={sectionLabelCls}>Framing &amp; Look</div>
-          <div className="space-y-2">
-            {/* Full-Row Clickable Toggle: Mirror Video */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={proCameraSettings.mirror}
-              onClick={() => onUpdateProCamera({ mirror: !proCameraSettings.mirror })}
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-            >
-              <span className="text-[13px] font-semibold text-[#f2ede8]">Mirror Video</span>
-              <CourtSwitchVisual checked={proCameraSettings.mirror} />
-            </button>
-
-            {/* Full-Row Clickable Toggle: Court Alignment Grid */}
-            <button
-              type="button"
-              role="switch"
-              aria-checked={showGrid}
-              onClick={onToggleGrid}
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-            >
-              <span className="text-[13px] font-semibold text-[#f2ede8]">Court Alignment Grid</span>
-              <CourtSwitchVisual checked={showGrid} />
-            </button>
-
-            {cameraCapabilities.torchSupported && (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={proCameraSettings.torch}
-                onClick={() => onUpdateProCamera({ torch: !proCameraSettings.torch })}
-                className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-              >
-                <span className="text-[13px] font-semibold text-[#f2ede8]">Spotlight Torch</span>
-                <CourtSwitchVisual checked={proCameraSettings.torch} />
-              </button>
-            )}
-
-            <div className="rounded-xl bg-[#1b1511] border border-[#2d2119] px-3.5 py-3 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-semibold text-[#f2ede8]">Color &amp; Exposure</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateProCamera({
-                      brightness: 100,
-                      contrast: 100,
-                      saturation: 100,
-                      exposureCompensation: 0,
-                    })
-                  }
-                  className="text-[12px] font-bold text-[#ff6b1a] px-2 py-1 rounded-lg hover:bg-[#e8430a]/15 touch-manipulation cursor-pointer"
-                >
-                  Reset
-                </button>
-              </div>
-              <div className="space-y-2.5">
-                <div>
-                  <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
-                    <span>Brightness</span>
-                    <span className="font-mono text-[#f2ede8]">{proCameraSettings.brightness}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={60}
-                    max={140}
-                    value={proCameraSettings.brightness}
-                    onChange={(e) => onUpdateProCamera({ brightness: Number(e.target.value) })}
-                    className="hc-slider"
-                  />
-                </div>
-                <div>
-                  <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
-                    <span>Contrast</span>
-                    <span className="font-mono text-[#f2ede8]">{proCameraSettings.contrast}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={60}
-                    max={140}
-                    value={proCameraSettings.contrast}
-                    onChange={(e) => onUpdateProCamera({ contrast: Number(e.target.value) })}
-                    className="hc-slider"
-                  />
-                </div>
-                <div>
-                  <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
-                    <span>Saturation</span>
-                    <span className="font-mono text-[#f2ede8]">{proCameraSettings.saturation}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={160}
-                    value={proCameraSettings.saturation}
-                    onChange={(e) => onUpdateProCamera({ saturation: Number(e.target.value) })}
-                    className="hc-slider"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className={sectionLabelCls}>Court Zoom &amp; Pan</div>
-          <div className="rounded-xl bg-[#1b1511] border border-[#2d2119] px-3.5 py-3 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-semibold text-[#f2ede8]">Zoom</span>
-              <span className="text-[13px] font-mono font-black text-[#fbbf24]">
+          {/* Court Zoom & Aim Matrix */}
+          <RackModule
+            title="Court Zoom & Aim"
+            rightSlot={
+              <span className="font-mono text-[11px] font-black text-[#ff6b1a]">
                 {proCameraSettings.zoom.toFixed(1)}x
               </span>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5 bg-[#120e0b] p-1 rounded-xl border border-[#2a1e15]">
-              {[1, 2, 3, 5].map((z) => (
-                <button
-                  key={z}
-                  type="button"
-                  onClick={() =>
-                    onUpdateProCamera({ zoom: z, ...(z === 1 ? { panX: 0, panY: 0 } : {}) })
-                  }
-                  className={`h-9 rounded-lg text-[12px] font-black touch-manipulation transition cursor-pointer ${
-                    Math.abs(proCameraSettings.zoom - z) < 0.2
-                      ? 'bg-[#e8430a] text-white shadow'
-                      : 'text-[#d6cbbd]/75 hover:text-white'
-                  }`}
-                >
-                  {z}x
-                </button>
-              ))}
+            }
+          >
+            <div className="grid grid-cols-4 gap-1.5">
+              {[1, 2, 3, 5].map((z) => {
+                const active = Math.abs(proCameraSettings.zoom - z) < 0.2;
+                return (
+                  <button
+                    key={z}
+                    type="button"
+                    onClick={() =>
+                      onUpdateProCamera({ zoom: z, ...(z === 1 ? { panX: 0, panY: 0 } : {}) })
+                    }
+                    className={`h-9 rounded-lg border font-mono text-[12px] font-black touch-manipulation transition cursor-pointer ${
+                      active
+                        ? 'bg-[#e8430a] border-[#fbbf24]/60 text-white'
+                        : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white'
+                    }`}
+                  >
+                    {z}x
+                  </button>
+                );
+              })}
             </div>
             <input
               type="range"
@@ -875,22 +681,22 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
               className="hc-slider"
             />
             {proCameraSettings.zoom > 1.05 && (
-              <div className="space-y-2.5 pt-2 border-t border-[#2d2119]">
+              <div className="space-y-2 pt-2 border-t border-[#2c2018]">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#d6cbbd]/75">
-                    Aim Court
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#d6cbbd]/70">
+                    Pan Court Framing
                   </span>
                   <button
                     type="button"
                     onClick={() => onUpdateProCamera({ panX: 0, panY: 0 })}
-                    className="text-[11px] font-bold text-[#fbbf24] hover:underline px-2 py-0.5 rounded bg-[#241b15] touch-manipulation cursor-pointer"
+                    className="px-2 py-0.5 rounded bg-[#241b15] border border-[#3a2818] text-[10px] font-bold text-[#fbbf24] touch-manipulation cursor-pointer"
                   >
                     Center
                   </button>
                 </div>
                 <div>
-                  <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
-                    <span>Pan X (Left / Right)</span>
+                  <div className="flex justify-between text-[10px] text-[#d6cbbd]/70 mb-1">
+                    <span>Pan X</span>
                     <span className="font-mono text-[#f2ede8]">{Math.round((proCameraSettings.panX || 0) * 100)}%</span>
                   </div>
                   <input
@@ -904,8 +710,8 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                   />
                 </div>
                 <div>
-                  <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
-                    <span>Pan Y (Up / Down)</span>
+                  <div className="flex justify-between text-[10px] text-[#d6cbbd]/70 mb-1">
+                    <span>Pan Y</span>
                     <span className="font-mono text-[#f2ede8]">{Math.round((proCameraSettings.panY || 0) * 100)}%</span>
                   </div>
                   <input
@@ -920,21 +726,155 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 </div>
               </div>
             )}
-          </div>
+          </RackModule>
+
+          {/* Illuminated Hardware Quick-Toggle Pad Grid */}
+          <RackModule title="Quick Controls">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onUpdateProCamera({ mirror: !proCameraSettings.mirror })}
+                className={`min-h-[44px] rounded-lg border px-2 flex items-center justify-center gap-1.5 font-condensed text-[11.5px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                  proCameraSettings.mirror
+                    ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#fbbf24]'
+                    : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white'
+                }`}
+              >
+                <FlipHorizontal size={14} />
+                <span>Mirror {proCameraSettings.mirror ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleGrid}
+                className={`min-h-[44px] rounded-lg border px-2 flex items-center justify-center gap-1.5 font-condensed text-[11.5px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                  showGrid
+                    ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#fbbf24]'
+                    : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white'
+                }`}
+              >
+                <Grid size={14} />
+                <span>Grid {showGrid ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleScreenShare}
+                className={`min-h-[44px] rounded-lg border px-2 flex items-center justify-center gap-1.5 font-condensed text-[11.5px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                  isScreenSharing
+                    ? 'bg-[#fbbf24]/20 border-[#fbbf24] text-[#fbbf24]'
+                    : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white'
+                }`}
+              >
+                <Monitor size={14} />
+                <span>{isScreenSharing ? 'Sharing' : 'Share Scr'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onRetryCamera}
+                className="min-h-[44px] rounded-lg border border-[#2d2119] bg-[#110c09] hover:border-[#ff6b1a]/50 px-2 flex items-center justify-center gap-1.5 font-condensed text-[11.5px] font-black uppercase tracking-wider text-[#f2ede8] touch-manipulation transition cursor-pointer"
+              >
+                <RefreshCw size={14} className="text-[#ff6b1a]" />
+                <span>Sync Cam</span>
+              </button>
+
+              {cameraCapabilities.torchSupported && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateProCamera({ torch: !proCameraSettings.torch })}
+                  className={`col-span-2 min-h-[44px] rounded-lg border px-2 flex items-center justify-center gap-1.5 font-condensed text-[11.5px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                    proCameraSettings.torch
+                      ? 'bg-[#fbbf24]/20 border-[#fbbf24] text-[#fbbf24]'
+                      : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80 hover:text-white'
+                  }`}
+                >
+                  <Flashlight size={14} />
+                  <span>Spotlight Torch {proCameraSettings.torch ? 'ON' : 'OFF'}</span>
+                </button>
+              )}
+            </div>
+          </RackModule>
+
+          {/* Color Grade Rack */}
+          <RackModule
+            title="Color Grade"
+            rightSlot={
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateProCamera({
+                    brightness: 100,
+                    contrast: 100,
+                    saturation: 100,
+                    exposureCompensation: 0,
+                  })
+                }
+                className="font-mono text-[10px] font-bold uppercase text-[#ff6b1a] hover:underline cursor-pointer"
+              >
+                Reset
+              </button>
+            }
+          >
+            <div className="space-y-2.5">
+              <div>
+                <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
+                  <span>Brightness</span>
+                  <span className="font-mono text-[#f2ede8]">{proCameraSettings.brightness}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={60}
+                  max={140}
+                  value={proCameraSettings.brightness}
+                  onChange={(e) => onUpdateProCamera({ brightness: Number(e.target.value) })}
+                  className="hc-slider"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
+                  <span>Contrast</span>
+                  <span className="font-mono text-[#f2ede8]">{proCameraSettings.contrast}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={60}
+                  max={140}
+                  value={proCameraSettings.contrast}
+                  onChange={(e) => onUpdateProCamera({ contrast: Number(e.target.value) })}
+                  className="hc-slider"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
+                  <span>Saturation</span>
+                  <span className="font-mono text-[#f2ede8]">{proCameraSettings.saturation}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={160}
+                  value={proCameraSettings.saturation}
+                  onChange={(e) => onUpdateProCamera({ saturation: Number(e.target.value) })}
+                  className="hc-slider"
+                />
+              </div>
+            </div>
+          </RackModule>
         </>
       )}
 
-      {/* ════ TAB 2: AUDIO CONSOLE ════ */}
+      {/* ════ TAB 3: BROADCAST AUDIO RACK ════ */}
       {activeTab === 'audio' && (
         <>
-          <div className={sectionLabelCls}>Audio Console</div>
-          <div className="space-y-2">
-            {/* Full-Row Native Microphone Picker */}
+          <RackModule title="Microphone Source">
             <div className={pickerRowCls}>
-              <span className="text-[13px] font-semibold text-[#f2ede8] shrink-0">Microphone</span>
-              <span className="flex items-center gap-1 min-w-0 text-[13px] font-semibold text-[#ff6b1a]">
-                <span className="truncate max-w-[140px]">{selectedAudioLabel}</span>
-                <ChevronsUpDown size={14} className="shrink-0 opacity-80" />
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#d6cbbd]/75 shrink-0">
+                Input
+              </span>
+              <span className="flex items-center gap-1 min-w-0 text-[12px] font-bold text-[#ff6b1a]">
+                <span className="truncate max-w-[160px]">{selectedAudioLabel}</span>
+                <ChevronsUpDown size={13} className="shrink-0 opacity-80" />
               </span>
               <select
                 value={selectedAudioDeviceId}
@@ -950,7 +890,9 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 ))}
               </select>
             </div>
+          </RackModule>
 
+          <RackModule title="LED Broadcast VU Meter">
             <CourtAudioVuConsole
               level={audioLevel}
               volume={micVolume}
@@ -958,321 +900,246 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
               onChangeVolume={onChangeMicVolume}
               onToggleMute={onToggleMicMute}
             />
-          </div>
+          </RackModule>
 
-          <div className={sectionLabelCls}>Broadcast Playback</div>
-          <div className="space-y-2">
+          <RackModule title="Highlight & Capture Deck">
             <button
               type="button"
               onClick={onTriggerInstantReplay}
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
+              className="w-full min-h-[48px] rounded-lg bg-[#fbbf24]/15 hover:bg-[#fbbf24]/25 border border-[#fbbf24]/55 text-[#fbbf24] font-condensed text-[14px] font-black uppercase tracking-wider flex items-center justify-center gap-2 touch-manipulation transition active:scale-[0.99] cursor-pointer"
             >
-              <span className="text-[13px] font-semibold text-[#f2ede8] flex items-center gap-2">
-                <Zap size={16} className="text-[#fbbf24]" />
-                <span>10s Slow-Mo Replay</span>
-              </span>
-              <span className="text-[12px] font-black uppercase tracking-wider text-[#ff6b1a]">Play</span>
+              <Zap size={17} strokeWidth={2.3} />
+              <span>Play 10s Slow-Mo Replay</span>
             </button>
 
             {!recordingState.isRecording && recordingState.recordedBytes > 0 && (
               <button
                 type="button"
                 onClick={onDownloadRecording}
-                className={`${rowCls} cursor-pointer active:scale-[0.99] border-emerald-500/35`}
+                className="w-full min-h-[44px] rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-emerald-300 font-condensed text-[13px] font-black uppercase tracking-wider flex items-center justify-center gap-2 touch-manipulation transition cursor-pointer"
               >
-                <span className="text-[13px] font-semibold text-[#f2ede8] flex items-center gap-2">
-                  <Download size={16} className="text-emerald-400" />
-                  <span>Local Recording</span>
-                </span>
-                <span className="text-[12px] font-black text-emerald-400">Save MP4</span>
+                <Download size={16} />
+                <span>Save Local MP4 Recording</span>
               </button>
             )}
-          </div>
+          </RackModule>
         </>
       )}
 
-      {/* ════ TAB 3: LAYERS & DECK ════ */}
+      {/* ════ TAB 4: LAYERS & TRANSITIONS RACK ════ */}
       {activeTab === 'layers' && (
         <>
-          <div className="flex items-start justify-between gap-2 px-0.5 pt-0.5">
-            <div className="min-w-0">
-              <h2 className="text-[17px] font-black leading-tight text-white truncate">
-                {getShortSceneLabel(editingScene?.name || 'Scene', editingScene?.id || '')}
-              </h2>
-              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-[#fbbf24] mt-0.5">
-                Deck #{editingSceneIndex + 1}
-              </div>
-            </div>
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowSceneMenu((v) => !v)}
-                className="w-10 h-10 rounded-xl bg-[#1b1511] border border-[#2d2119] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation transition cursor-pointer"
-                aria-label="Scene actions"
-              >
-                <MoreVertical size={18} />
-              </button>
-              {showSceneMenu && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setShowSceneMenu(false)} />
-                  <div className="absolute right-0 top-11 w-44 bg-[#1b1511] border border-[#3a2818] rounded-2xl shadow-2xl py-1 z-50">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onAddScene(`Scene ${scenes.length + 1}`);
-                        setShowSceneMenu(false);
-                      }}
-                      className="w-full min-h-[42px] px-3.5 py-2 text-left text-[12px] font-semibold text-[#f2ede8] hover:bg-[#e8430a]/15 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Plus size={14} className="text-[#ff6b1a]" />
-                      <span>New Scene</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onDuplicateScene(editingSceneId);
-                        setShowSceneMenu(false);
-                      }}
-                      className="w-full min-h-[42px] px-3.5 py-2 text-left text-[12px] font-semibold text-[#f2ede8] hover:bg-[#e8430a]/15 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Copy size={14} className="text-[#d6cbbd]" />
-                      <span>Duplicate Scene</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={scenes.length <= 1}
-                      onClick={() => {
-                        onDeleteScene(editingSceneId);
-                        setShowSceneMenu(false);
-                      }}
-                      className="w-full min-h-[42px] px-3.5 py-2 text-left text-[12px] font-semibold text-rose-300 disabled:opacity-40 hover:bg-rose-500/15 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Trash2 size={14} />
-                      <span>Delete Scene</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Large 16:9 Scene Thumbnail Card */}
-          <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-[#3a2818] shadow-lg bg-[#080605]">
-            <ScenePreviewGlyph
-              variant={getSceneVariant(editingScene?.name || '', editingScene?.id || '')}
-              count={sortedSources.length}
-            />
-            {editingScene?.id === activeSceneId && (
-              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-[#e8430a] text-white text-[9px] font-black uppercase tracking-wider shadow">
-                ON AIR
+          <RackModule
+            title={getShortSceneLabel(editingScene?.name || 'Scene', editingScene?.id || '')}
+            rightSlot={
+              <span className="font-mono text-[10px] font-black text-[#ff6b1a]">
+                DECK #{editingSceneIndex + 1}
               </span>
-            )}
-          </div>
-
-          {/* Segmented Toggle [ Layers | Scoreboard ] */}
-          <div className="grid grid-cols-2 gap-1 bg-[#1b1511] border border-[#2d2119] p-1 rounded-xl">
-            <button
-              type="button"
-              onClick={() => setLayersSubMode('layers')}
-              className="h-9 rounded-lg bg-[#e8430a] text-white text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-sm touch-manipulation transition cursor-pointer"
-            >
-              <span>Layers ({sortedSources.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setLayersSubMode('scoreboard')}
-              className="h-9 rounded-lg text-[12px] font-bold text-[#d6cbbd]/75 hover:text-white flex items-center justify-center gap-1.5 touch-manipulation transition cursor-pointer"
-            >
-              <Tv size={14} />
-              <span>Scoreboard</span>
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between px-1 pt-1">
-            <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#fbbf24]/80">
-              Active Layers
-            </span>
-            <div className="relative">
+            }
+          >
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
-                onClick={() => setShowAddLayerMenu((v) => !v)}
-                className="h-8 px-2.5 rounded-lg bg-[#e8430a]/15 hover:bg-[#e8430a]/25 border border-[#ff6b1a]/40 text-[#ff6b1a] text-[11px] font-bold flex items-center gap-1 touch-manipulation transition cursor-pointer"
-                aria-label="Add layer"
+                onClick={() => onAddScene(`Scene ${scenes.length + 1}`)}
+                className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] hover:border-[#ff6b1a]/60 text-[#f2ede8] font-condensed text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
               >
-                <Plus size={14} />
-                <span>Add Layer</span>
+                <Plus size={13} className="text-[#ff6b1a]" />
+                <span>New</span>
               </button>
-              {showAddLayerMenu && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setShowAddLayerMenu(false)} />
-                  <div className="absolute right-0 top-9 w-48 bg-[#1b1511] border border-[#3a2818] rounded-2xl shadow-2xl py-1 z-50">
-                    {SOURCE_TYPES.map((st) => (
-                      <button
-                        key={st.type}
-                        type="button"
-                        onClick={() => {
-                          onAddSource(st.type);
-                          setShowAddLayerMenu(false);
-                        }}
-                        className="w-full min-h-[42px] px-3.5 py-2 text-left text-[12px] font-semibold text-[#f2ede8] hover:bg-[#e8430a]/15 flex items-center gap-2.5 cursor-pointer"
-                      >
-                        {st.icon}
-                        <span>{st.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={() => onDuplicateScene(editingSceneId)}
+                className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] hover:border-[#ff6b1a]/60 text-[#f2ede8] font-condensed text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
+              >
+                <Copy size={12} />
+                <span>Copy</span>
+              </button>
+              <button
+                type="button"
+                disabled={scenes.length <= 1}
+                onClick={() => onDeleteScene(editingSceneId)}
+                className="min-h-[38px] rounded-lg bg-[#110c09] border border-[#2d2119] text-rose-300 disabled:opacity-40 font-condensed text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
+              >
+                <Trash2 size={12} />
+                <span>Del</span>
+              </button>
             </div>
-          </div>
+          </RackModule>
 
-          <div className="space-y-2">
-            {sortedSources.map((src) => {
-              const selected = src.id === selectedSourceId;
-              return (
-                <div
-                  key={src.id}
-                  onClick={() => onSelectSource(selected ? null : src.id)}
-                  className={`rounded-xl bg-[#1b1511] px-3 py-2.5 space-y-2 cursor-pointer border transition touch-manipulation ${
-                    selected ? 'border-[#e8430a] bg-[#241b15]' : 'border-[#2d2119]'
-                  }`}
+          <RackModule
+            title={`Layer Stack (${sortedSources.length})`}
+            rightSlot={
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowAddLayerMenu((v) => !v)}
+                  className="px-2 py-0.5 rounded bg-[#e8430a] hover:bg-[#ff5a1f] text-white font-condensed text-[10.5px] font-black uppercase tracking-wider flex items-center gap-1 touch-manipulation cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-semibold text-[#f2ede8] truncate">{src.name}</div>
-                      <div className="text-[9.5px] text-[#fbbf24]/70 uppercase font-mono">{src.type}</div>
+                  <Plus size={12} />
+                  <span>Add Layer</span>
+                </button>
+                {showAddLayerMenu && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowAddLayerMenu(false)} />
+                    <div className="absolute right-0 top-7 w-48 bg-[#18110c] border border-[#e8430a]/45 rounded-xl shadow-2xl py-1 z-50">
+                      {SOURCE_TYPES.map((st) => (
+                        <button
+                          key={st.type}
+                          type="button"
+                          onClick={() => {
+                            onAddSource(st.type);
+                            setShowAddLayerMenu(false);
+                          }}
+                          className="w-full min-h-[40px] px-3 py-1.5 text-left text-[12px] font-semibold text-[#f2ede8] hover:bg-[#e8430a]/15 flex items-center gap-2 cursor-pointer"
+                        >
+                          {st.icon}
+                          <span>{st.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            }
+          >
+            <div className="space-y-2">
+              {sortedSources.map((src) => {
+                const selected = src.id === selectedSourceId;
+                return (
+                  <div
+                    key={src.id}
+                    onClick={() => onSelectSource(selected ? null : src.id)}
+                    className={`rounded-lg p-2 space-y-1.5 cursor-pointer border transition touch-manipulation ${
+                      selected
+                        ? 'bg-[#22140d] border-[#e8430a]'
+                        : 'bg-[#110c09] border-[#2d2119]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-bold text-[#f2ede8] truncate">{src.name}</span>
+                      <span className="text-[9px] text-[#fbbf24]/80 uppercase font-mono shrink-0">{src.type}</span>
+                    </div>
+                    <div
+                      className="grid grid-cols-6 gap-1 pt-1 border-t border-[#261b14]"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onMoveSourceOrder(src.id, 'up')}
+                        className="h-8 rounded bg-[#1d1510] hover:bg-[#2a1e16] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
+                        title="Move layer up"
+                      >
+                        <ArrowUp size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMoveSourceOrder(src.id, 'down')}
+                        className="h-8 rounded bg-[#1d1510] hover:bg-[#2a1e16] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
+                        title="Move layer down"
+                      >
+                        <ArrowDown size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleSourceVisibility(src.id)}
+                        className="h-8 rounded bg-[#1d1510] hover:bg-[#2a1e16] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
+                        title={src.visible ? 'Hide layer' : 'Show layer'}
+                      >
+                        {src.visible ? <Eye size={13} /> : <EyeOff size={13} className="text-slate-600" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleSourceLock(src.id)}
+                        className="h-8 rounded bg-[#1d1510] hover:bg-[#2a1e16] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
+                        title={src.locked ? 'Unlock layer' : 'Lock layer'}
+                      >
+                        {src.locked ? <Lock size={13} className="text-[#fbbf24]" /> : <Unlock size={13} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenSourceProperties(src.id)}
+                        className="h-8 rounded bg-[#1d1510] hover:bg-[#2a1e16] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
+                        title="Layer settings"
+                      >
+                        <Settings2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSource(src.id)}
+                        className="h-8 rounded bg-[#1d1510] hover:bg-rose-600/25 text-[#d6cbbd] hover:text-rose-300 flex items-center justify-center touch-manipulation cursor-pointer"
+                        title="Delete layer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
                     </div>
                   </div>
-                  <div
-                    className="grid grid-cols-6 gap-1 pt-1 border-t border-[#2d2119]"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onMoveSourceOrder(src.id, 'up')}
-                      className="w-full h-8 rounded-lg bg-[#241b15] hover:bg-[#2f231b] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
-                      title="Move layer up"
-                      aria-label="Move layer up"
-                    >
-                      <ArrowUp size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onMoveSourceOrder(src.id, 'down')}
-                      className="w-full h-8 rounded-lg bg-[#241b15] hover:bg-[#2f231b] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
-                      title="Move layer down"
-                      aria-label="Move layer down"
-                    >
-                      <ArrowDown size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onToggleSourceVisibility(src.id)}
-                      className="w-full h-8 rounded-lg bg-[#241b15] hover:bg-[#2f231b] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
-                      title={src.visible ? 'Hide layer' : 'Show layer'}
-                      aria-label={src.visible ? 'Hide layer' : 'Show layer'}
-                    >
-                      {src.visible ? <Eye size={14} /> : <EyeOff size={14} className="text-slate-600" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onToggleSourceLock(src.id)}
-                      className="w-full h-8 rounded-lg bg-[#241b15] hover:bg-[#2f231b] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
-                      title={src.locked ? 'Unlock layer' : 'Lock layer'}
-                      aria-label={src.locked ? 'Unlock layer' : 'Lock layer'}
-                    >
-                      {src.locked ? <Lock size={14} className="text-[#fbbf24]" /> : <Unlock size={14} />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenSourceProperties(src.id)}
-                      className="w-full h-8 rounded-lg bg-[#241b15] hover:bg-[#2f231b] text-[#d6cbbd] hover:text-white flex items-center justify-center touch-manipulation cursor-pointer"
-                      title="Layer settings"
-                      aria-label="Layer settings"
-                    >
-                      <Settings2 size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteSource(src.id)}
-                      className="w-full h-8 rounded-lg bg-[#241b15] hover:bg-rose-600/25 text-[#d6cbbd] hover:text-rose-300 flex items-center justify-center touch-manipulation cursor-pointer"
-                      title="Delete layer"
-                      aria-label="Delete layer"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className={sectionLabelCls}>Transitions</div>
-          <div className="space-y-2">
-            {/* Full-Row Native Transition Style Picker */}
-            <div className={pickerRowCls}>
-              <span className="text-[13px] font-semibold text-[#f2ede8]">Style</span>
-              <span className="flex items-center gap-1 text-[13px] font-semibold text-[#ff6b1a] capitalize">
-                <span>{transitionType}</span>
-                <ChevronsUpDown size={14} className="shrink-0 opacity-80" />
-              </span>
-              <select
-                value={transitionType}
-                onChange={(e) => onChangeTransitionType(e.target.value as TransitionType)}
-                aria-label="Transition style"
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-              >
-                <option value="fade" className="bg-[#1b1511] text-white">Fade</option>
-                <option value="slide" className="bg-[#1b1511] text-white">Slide</option>
-                <option value="cut" className="bg-[#1b1511] text-white">Cut</option>
-              </select>
+                );
+              })}
             </div>
+          </RackModule>
 
-            <div className="rounded-xl bg-[#1b1511] border border-[#2d2119] px-3.5 py-3 space-y-2">
-              <div className="flex justify-between text-[13px]">
-                <span className="font-semibold text-[#f2ede8]">Duration</span>
-                <span className="font-mono text-[#fbbf24]">{transitionDurationMs}ms</span>
-              </div>
-              <input
-                type="range"
-                min={100}
-                max={1200}
-                step={50}
-                value={transitionDurationMs}
-                onChange={(e) => onChangeTransitionDuration(Number(e.target.value))}
-                className="hc-slider"
-              />
+          {/* Direct 3-Key Transition Rack */}
+          <RackModule
+            title="Transitions"
+            rightSlot={<span className="font-mono text-[10px] font-bold text-[#fbbf24]">{transitionDurationMs}ms</span>}
+          >
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['fade', 'slide', 'cut'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => onChangeTransitionType(t)}
+                  className={`h-9 rounded-lg border font-condensed text-[12px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                    transitionType === t
+                      ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#fbbf24]'
+                      : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/75 hover:text-white'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
             </div>
-
+            <input
+              type="range"
+              min={100}
+              max={1200}
+              step={50}
+              value={transitionDurationMs}
+              onChange={(e) => onChangeTransitionDuration(Number(e.target.value))}
+              className="hc-slider"
+            />
             <button
               type="button"
               onClick={onTriggerTransition}
-              className="w-full min-h-[48px] rounded-xl bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:brightness-110 text-white text-[13px] font-black uppercase tracking-wider shadow-lg touch-manipulation active:scale-[0.99] cursor-pointer"
+              className="w-full min-h-[44px] rounded-lg bg-gradient-to-r from-[#e8430a] to-[#ff6b1a] hover:brightness-110 text-white font-condensed text-[13.5px] font-black uppercase tracking-widest touch-manipulation active:scale-[0.99] cursor-pointer"
             >
               Trigger Transition
             </button>
-          </div>
+          </RackModule>
         </>
       )}
 
-      {/* ════ TAB 4: BRAND, OVERLAYS & CHAT ════ */}
-      {activeTab === 'adjust' && (
+      {/* ════ TAB 5: BRAND KIT, GRAPHICS & CHAT RACK ════ */}
+      {activeTab === 'brand' && (
         <>
-          <div className={sectionLabelCls}>Watermark &amp; Branding</div>
-          <div className="space-y-2">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isLogoEnabled}
-              onClick={() => onUpdateBrandKit({ ...brandKit, logoEnabled: !isLogoEnabled })}
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-            >
-              <span className="text-[13px] font-semibold text-[#f2ede8]">Show Watermark</span>
-              <CourtSwitchVisual checked={isLogoEnabled} />
-            </button>
-
-            <div className="rounded-xl bg-[#1b1511] border border-[#2d2119] p-3 flex items-center gap-3">
-              <div className="w-16 h-12 rounded-lg bg-[#080605] border border-[#2d2119] flex items-center justify-center p-1 shrink-0">
+          <RackModule
+            title="Watermark & Brand Kit"
+            rightSlot={
+              <button
+                type="button"
+                onClick={() => onUpdateBrandKit({ ...brandKit, logoEnabled: !isLogoEnabled })}
+                className={`px-2 py-0.5 rounded font-mono text-[10px] font-black uppercase border touch-manipulation cursor-pointer ${
+                  isLogoEnabled
+                    ? 'bg-[#e8430a] border-[#fbbf24]/60 text-white'
+                    : 'bg-[#110c09] border-[#3a2818] text-[#d6cbbd]/60'
+                }`}
+              >
+                {isLogoEnabled ? 'ON AIR' : 'OFF'}
+              </button>
+            }
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-16 h-14 rounded-lg bg-[#080605] border border-[#2d2119] flex items-center justify-center p-1 shrink-0">
                 {isLogoEnabled && effectiveLogoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -1282,7 +1149,7 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                     style={{ opacity: logoOpacity }}
                   />
                 ) : (
-                  <span className="text-[10px] text-[#d6cbbd]/50">Off</span>
+                  <span className="text-[10px] font-mono text-[#d6cbbd]/50">OFF</span>
                 )}
               </div>
               <div className="flex-1 min-w-0 space-y-1.5">
@@ -1297,57 +1164,65 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                   type="button"
                   disabled={isProcessingLogo}
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full h-9 rounded-lg bg-[#e8430a] hover:bg-[#ff5a1f] text-white text-[12px] font-bold flex items-center justify-center gap-1.5 touch-manipulation cursor-pointer"
+                  className="w-full h-9 rounded-lg bg-[#e8430a] hover:bg-[#ff5a1f] text-white font-condensed text-[12px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 touch-manipulation cursor-pointer"
                 >
                   <Upload size={13} />
                   <span>{isProcessingLogo ? 'Uploading...' : 'Upload Logo'}</span>
                 </button>
-                <div className="flex gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     onClick={() => onUpdateBrandKit({ ...brandKit, logoUrl: DEFAULT_HOOP_CULTURE_LOGO, logoEnabled: true })}
-                    className="flex-1 h-7 rounded-lg bg-[#241b15] hover:bg-[#2f231b] border border-[#3a2818] text-[10px] font-bold text-[#f2ede8] touch-manipulation cursor-pointer"
+                    className="h-7 rounded bg-[#221913] border border-[#3a2818] text-[10px] font-bold uppercase text-[#f2ede8] touch-manipulation cursor-pointer"
                   >
                     Official
                   </button>
                   <button
                     type="button"
                     onClick={() => onUpdateBrandKit({ ...brandKit, logoUrl: '/hoop-culture-logo.jpg', logoEnabled: true })}
-                    className="flex-1 h-7 rounded-lg bg-[#241b15] hover:bg-[#2f231b] border border-[#3a2818] text-[10px] font-bold text-[#f2ede8] touch-manipulation cursor-pointer"
+                    className="h-7 rounded bg-[#221913] border border-[#3a2818] text-[10px] font-bold uppercase text-[#f2ede8] touch-manipulation cursor-pointer"
                   >
                     Emblem
                   </button>
                 </div>
               </div>
             </div>
-            {logoUploadError && <div className="text-[11px] text-rose-400 px-1">{logoUploadError}</div>}
+            {logoUploadError && <div className="text-[11px] text-rose-400">{logoUploadError}</div>}
 
-            {/* Full-Row Native Watermark Position Picker */}
-            <div className={pickerRowCls}>
-              <span className="text-[13px] font-semibold text-[#f2ede8]">Position</span>
-              <span className="flex items-center gap-1 text-[13px] font-semibold text-[#ff6b1a]">
-                <span>{positionLabel}</span>
-                <ChevronsUpDown size={14} className="shrink-0 opacity-80" />
-              </span>
-              <select
-                value={brandKit.logoPosition}
-                onChange={(e) =>
-                  onUpdateBrandKit({
-                    ...brandKit,
-                    logoPosition: e.target.value as BrandKit['logoPosition'],
-                  })
-                }
-                aria-label="Watermark position"
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-              >
-                <option value="top-left" className="bg-[#1b1511] text-white">Top Left</option>
-                <option value="top-right" className="bg-[#1b1511] text-white">Top Right</option>
-                <option value="bottom-left" className="bg-[#1b1511] text-white">Bottom Left</option>
-                <option value="bottom-right" className="bg-[#1b1511] text-white">Bottom Right</option>
-              </select>
+            {/* 2x2 Visual Court Corner Placement Pads */}
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#d6cbbd]/65">
+                Court Corner Placement
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { id: 'top-left', label: 'Top Left' },
+                    { id: 'top-right', label: 'Top Right' },
+                    { id: 'bottom-left', label: 'Bot Left' },
+                    { id: 'bottom-right', label: 'Bot Right' },
+                  ] as const
+                ).map((pos) => {
+                  const active = brandKit.logoPosition === pos.id;
+                  return (
+                    <button
+                      key={pos.id}
+                      type="button"
+                      onClick={() => onUpdateBrandKit({ ...brandKit, logoPosition: pos.id })}
+                      className={`h-9 rounded-lg border font-condensed text-[11.5px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                        active
+                          ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#fbbf24]'
+                          : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/75 hover:text-white'
+                      }`}
+                    >
+                      {pos.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="rounded-xl bg-[#1b1511] border border-[#2d2119] px-3.5 py-3 space-y-2.5">
+            <div className="space-y-2">
               <div>
                 <div className="flex justify-between text-[11px] text-[#d6cbbd]/75 mb-1">
                   <span>Size</span>
@@ -1383,54 +1258,58 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 />
               </div>
             </div>
-          </div>
+          </RackModule>
 
-          <div className={sectionLabelCls}>Broadcast Overlays</div>
-          <div className="space-y-2">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={tickerConfig.enabled}
-              onClick={() => onUpdateTicker({ ...tickerConfig, enabled: !tickerConfig.enabled })}
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-            >
-              <span className="text-[13px] font-semibold text-[#f2ede8]">News Ticker</span>
-              <CourtSwitchVisual checked={tickerConfig.enabled} />
-            </button>
+          <RackModule title="Broadcast Graphics">
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => onUpdateTicker({ ...tickerConfig, enabled: !tickerConfig.enabled })}
+                className={`min-h-[42px] rounded-lg border font-condensed text-[11.5px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                  tickerConfig.enabled
+                    ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#fbbf24]'
+                    : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80'
+                }`}
+              >
+                Ticker {tickerConfig.enabled ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onToggleBanner(
+                    !activeBanner
+                      ? {
+                          id: `banner-${Date.now()}`,
+                          enabled: true,
+                          title: bannerTitle,
+                          subtitle: bannerSubtitle,
+                          theme: 'sports',
+                        }
+                      : null
+                  )
+                }
+                className={`min-h-[42px] rounded-lg border font-condensed text-[11.5px] font-black uppercase tracking-wider touch-manipulation transition cursor-pointer ${
+                  activeBanner
+                    ? 'bg-[#e8430a]/22 border-[#e8430a] text-[#fbbf24]'
+                    : 'bg-[#110c09] border-[#2d2119] text-[#d6cbbd]/80'
+                }`}
+              >
+                Banner {activeBanner ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
             {tickerConfig.enabled && (
               <input
                 type="text"
                 value={tickerConfig.text}
                 onChange={(e) => onUpdateTicker({ ...tickerConfig, text: e.target.value })}
-                className="w-full h-11 rounded-xl bg-[#1b1511] border border-[#2d2119] px-3.5 text-[12px] text-[#f2ede8] focus:outline-none focus:ring-1 focus:ring-[#e8430a]"
+                className="w-full h-10 rounded-lg bg-[#110c09] border border-[#2d2119] px-3 text-[12px] text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
                 placeholder="Scrolling ticker message..."
               />
             )}
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(activeBanner)}
-              onClick={() =>
-                onToggleBanner(
-                  !activeBanner
-                    ? {
-                        id: `banner-${Date.now()}`,
-                        enabled: true,
-                        title: bannerTitle,
-                        subtitle: bannerSubtitle,
-                        theme: 'sports',
-                      }
-                    : null
-                )
-              }
-              className={`${rowCls} cursor-pointer active:scale-[0.99]`}
-            >
-              <span className="text-[13px] font-semibold text-[#f2ede8]">Lower-Third Banner</span>
-              <CourtSwitchVisual checked={Boolean(activeBanner)} />
-            </button>
             {activeBanner && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="text"
                   value={bannerTitle}
@@ -1439,7 +1318,7 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                     setBannerTitle(nextTitle);
                     onToggleBanner({ ...activeBanner, title: nextTitle, subtitle: bannerSubtitle });
                   }}
-                  className="h-10 rounded-xl bg-[#1b1511] border border-[#2d2119] px-3 text-[12px] text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
+                  className="h-10 rounded-lg bg-[#110c09] border border-[#2d2119] px-2.5 text-[12px] text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
                   placeholder="Title"
                 />
                 <input
@@ -1450,25 +1329,24 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                     setBannerSubtitle(nextSubtitle);
                     onToggleBanner({ ...activeBanner, title: bannerTitle, subtitle: nextSubtitle });
                   }}
-                  className="h-10 rounded-xl bg-[#1b1511] border border-[#2d2119] px-3 text-[12px] text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
+                  className="h-10 rounded-lg bg-[#110c09] border border-[#2d2119] px-2.5 text-[12px] text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
                   placeholder="Subtitle"
                 />
               </div>
             )}
-          </div>
+          </RackModule>
 
-          <div className={sectionLabelCls}>Stream Chat</div>
-          <div className="rounded-xl bg-[#1b1511] border border-[#2d2119] p-2.5 space-y-2">
+          <RackModule title="Live Stream Chat">
             <div className="max-h-28 overflow-y-auto space-y-1">
               {chatMessages.slice(0, 6).map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => onHighlightChat(highlightedChat?.id === m.id ? null : m)}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg text-[11px] touch-manipulation transition cursor-pointer ${
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] touch-manipulation transition cursor-pointer ${
                     highlightedChat?.id === m.id
-                      ? 'bg-[#e8430a]/25 text-white ring-1 ring-[#e8430a]'
-                      : 'bg-[#120e0b] text-[#d6cbbd]'
+                      ? 'bg-[#e8430a]/25 text-white border border-[#e8430a]'
+                      : 'bg-[#110c09] text-[#d6cbbd] border border-transparent'
                   }`}
                 >
                   <span className="font-bold text-[#ff6b1a]">{m.sender}: </span>
@@ -1490,91 +1368,17 @@ export const CourtInspector: React.FC<CourtInspectorProps> = (props) => {
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Send message..."
-                className="flex-1 h-10 rounded-lg bg-[#120e0b] border border-[#2d2119] px-3 text-[12px] text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
+                className="flex-1 h-9 rounded-lg bg-[#110c09] border border-[#2d2119] px-2.5 text-[12px] text-[#f2ede8] focus:outline-none focus:border-[#e8430a]"
               />
               <button
                 type="submit"
-                className="w-10 h-10 rounded-lg bg-[#e8430a] hover:bg-[#ff5a1f] text-white flex items-center justify-center shrink-0 touch-manipulation cursor-pointer"
+                className="w-10 h-9 rounded-lg bg-[#e8430a] hover:bg-[#ff5a1f] text-white flex items-center justify-center shrink-0 touch-manipulation cursor-pointer"
                 aria-label="Send chat message"
               >
                 <Send size={14} />
               </button>
             </form>
-          </div>
-        </>
-      )}
-
-      {/* ════ TAB 5: COURT SCENES DECK ════ */}
-      {activeTab === 'scenes' && (
-        <>
-          <div className={sectionLabelCls}>Court Scenes Deck</div>
-          <div className="grid grid-cols-2 gap-2.5">
-            {scenes.map((sc) => {
-              const isActive = sc.id === activeSceneId;
-              const label = getShortSceneLabel(sc.name, sc.id);
-              const variant = getSceneVariant(sc.name, sc.id);
-              return (
-                <button
-                  key={sc.id}
-                  type="button"
-                  onClick={() => onSelectScene(sc.id)}
-                  className="text-left group space-y-1.5 touch-manipulation active:scale-[0.98] transition cursor-pointer"
-                >
-                  <div
-                    className={`relative w-full aspect-video rounded-xl overflow-hidden transition ${
-                      isActive
-                        ? 'ring-2 ring-[#e8430a] shadow-[0_0_0_3px_rgba(232,67,10,0.22)]'
-                        : 'ring-1 ring-[#3a2818] group-hover:ring-[#ff6b1a]/60'
-                    }`}
-                  >
-                    <ScenePreviewGlyph variant={variant} count={sc.sources.length} />
-                    {isActive && (
-                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#e8430a] text-white text-[8px] font-black uppercase tracking-wider">
-                        ON AIR
-                      </span>
-                    )}
-                    {isActive && (
-                      <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#fbbf24] text-[#080605] flex items-center justify-center">
-                        <Check size={10} strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
-                  <div className={`text-[11px] font-bold truncate px-0.5 ${isActive ? 'text-[#fbbf24]' : 'text-[#d6cbbd]/80'}`}>
-                    {label}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className={sectionLabelCls}>Manage Scene</div>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => onAddScene(`Scene ${scenes.length + 1}`)}
-              className="min-h-[44px] rounded-xl bg-[#1b1511] border border-[#2d2119] hover:border-[#ff6b1a]/50 text-[#f2ede8] text-[11px] font-bold flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
-            >
-              <Plus size={14} className="text-[#ff6b1a]" />
-              <span>New</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onDuplicateScene(editingSceneId)}
-              className="min-h-[44px] rounded-xl bg-[#1b1511] border border-[#2d2119] hover:border-[#ff6b1a]/50 text-[#f2ede8] text-[11px] font-bold flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
-            >
-              <Copy size={13} />
-              <span>Copy</span>
-            </button>
-            <button
-              type="button"
-              disabled={scenes.length <= 1}
-              onClick={() => onDeleteScene(editingSceneId)}
-              className="min-h-[44px] rounded-xl bg-[#1b1511] border border-[#2d2119] text-rose-300 disabled:opacity-40 text-[11px] font-bold flex items-center justify-center gap-1 touch-manipulation cursor-pointer"
-            >
-              <Trash2 size={13} />
-              <span>Delete</span>
-            </button>
-          </div>
+          </RackModule>
         </>
       )}
     </div>

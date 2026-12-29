@@ -462,10 +462,12 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
       {/* 16:9 Stage Viewport Container — Exact 16:9 via container query on iOS Safari landscape, iPad & Desktop */}
       <div
         ref={stageBoxRef}
-        className={`relative flex items-center justify-center bg-[#0d0907] touch-none overflow-hidden rounded-2xl border transition-shadow ${
+        className={`relative flex items-center justify-center bg-[#0d0907] touch-none overflow-hidden border transition-shadow ${
+          compactPhonePortrait ? 'rounded-none border-x-0 border-[#2a1e15]' : 'rounded-lg'
+        } ${
           isStreaming
-            ? 'border-[#e8430a]/75 shadow-[0_0_32px_rgba(232,67,10,0.28)]'
-            : 'border-[#3a2818]/80 shadow-[0_20px_56px_rgba(0,0,0,0.75)]'
+            ? 'border-[#e8430a]/80 shadow-[0_0_28px_rgba(232,67,10,0.32)]'
+            : 'border-[#3a2818]/90 shadow-[0_18px_48px_rgba(0,0,0,0.8)]'
         } ${
           compactPhonePortrait
             ? 'aspect-video w-full'
@@ -484,6 +486,30 @@ const PreviewStageComponent: React.FC<PreviewStageProps> = ({
           height={720}
           className="w-full h-full object-contain pointer-events-none"
         />
+
+        {/* Broadcast Monitor Corner Framing Marks & Micro PGM Tally */}
+        {hideStageHeader && (
+          <>
+            <div className="pointer-events-none absolute top-2 left-2 w-3.5 h-3.5 border-t-2 border-l-2 border-[#fbbf24]/50 z-20" />
+            <div className="pointer-events-none absolute top-2 right-2 w-3.5 h-3.5 border-t-2 border-r-2 border-[#fbbf24]/50 z-20" />
+            <div className="pointer-events-none absolute bottom-2 left-2 w-3.5 h-3.5 border-b-2 border-l-2 border-[#fbbf24]/50 z-20" />
+            <div className="pointer-events-none absolute bottom-2 right-2 w-3.5 h-3.5 border-b-2 border-r-2 border-[#fbbf24]/50 z-20" />
+            <div
+              className={`pointer-events-none absolute top-2.5 left-3 z-20 px-1.5 py-0.5 rounded font-mono text-[9px] font-black uppercase tracking-wider flex items-center gap-1 border ${
+                isStreaming
+                  ? 'bg-rose-600/90 border-[#fbbf24]/60 text-white shadow'
+                  : 'bg-black/65 border-white/15 text-[#fbbf24]'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  isStreaming ? 'bg-white animate-pulse' : 'bg-[#e8430a]'
+                }`}
+              />
+              <span>{isStreaming ? 'PGM • LIVE' : 'PGM • STBY'}</span>
+            </div>
+          </>
+        )}
 
         {/* Interactive Camera / Screen Share Quick-Connect Card when no camera feed is active */}
         {hasCameraSourceInScene && !hasCamera && !isScreenSharing && (
