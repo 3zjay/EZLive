@@ -833,9 +833,10 @@ export default function StudioPage() {
     }
   }, []);
 
-  // Screen Wake Lock API ref for continuous iPad streaming
+  // Screen Wake Lock API + iOS PWA looping video keep-awake ref
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const wakeLockRef = useRef<any>(null);
+  const noSleepVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // State: Recording & Streaming
   const [recordingState, setRecordingState] = useState<RecordingState>({
@@ -1078,8 +1079,11 @@ export default function StudioPage() {
     }
   };
 
-  // Screen Wake Lock to prevent iPad / phone screen from sleeping during broadcast
+  // Screen Wake Lock + iOS standalone PWA NoSleep looping MP4 fallback (works around WebKit Bug #254545)
   const requestWakeLock = useCallback(async () => {
+    if (noSleepVideoRef.current && noSleepVideoRef.current.paused) {
+      noSleepVideoRef.current.play().catch(() => {});
+    }
     try {
       if ('wakeLock' in navigator && !wakeLockRef.current) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1094,6 +1098,11 @@ export default function StudioPage() {
   }, []);
 
   const releaseWakeLock = useCallback(async () => {
+    if (noSleepVideoRef.current && !noSleepVideoRef.current.paused) {
+      try {
+        noSleepVideoRef.current.pause();
+      } catch {}
+    }
     try {
       if (wakeLockRef.current) {
         await wakeLockRef.current.release();
@@ -1111,9 +1120,24 @@ export default function StudioPage() {
         requestWakeLock();
       }
     };
+    const handleGesture = () => {
+      if (document.visibilityState === 'visible') {
+        requestWakeLock();
+      }
+    };
+    const keepAwakeInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        requestWakeLock();
+      }
+    }, 10000);
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pointerdown', handleGesture, { passive: true });
+    window.addEventListener('touchstart', handleGesture, { passive: true });
     return () => {
+      clearInterval(keepAwakeInterval);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pointerdown', handleGesture);
+      window.removeEventListener('touchstart', handleGesture);
       releaseWakeLock();
     };
   }, [requestWakeLock, releaseWakeLock]);
@@ -2334,6 +2358,7 @@ export default function StudioPage() {
       }
     } else {
       compositorRef.current.resumeAudio();
+      requestWakeLock();
       setLastRecording(null);
       const recResPref = settings.recordingSettings?.resolution || 'match';
       const targetRecRes =
@@ -3085,6 +3110,17 @@ export default function StudioPage() {
         playsInline
         muted={!guestMonitorAudio}
         style={{ position: 'fixed', width: '32px', height: '18px', opacity: 0.01, pointerEvents: 'none', bottom: 0, right: 0, zIndex: -1 }}
+      />
+      {/* Silent looping keep-awake MP4 so iOS Home-Screen PWAs keep the screen awake (WebKit Bug #254545) */}
+      <video
+        ref={noSleepVideoRef}
+        src="/nosleep.mp4"
+        loop
+        muted
+        playsInline
+        preload="auto"
+        aria-hidden="true"
+        style={{ position: 'fixed', width: '2px', height: '2px', opacity: 0.01, pointerEvents: 'none', bottom: 0, left: 0, zIndex: 1 }}
       />
 
       {/* Main Switcher Grid — stageWorkspace stays FIRST DOM child across all form factors so <canvas> never unmounts! */}
