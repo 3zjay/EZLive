@@ -1290,7 +1290,7 @@ export const GoLiveModal: React.FC<GoLiveModalProps> = ({
               </div>
               {isIphone && (
                 <p className="text-[10px] text-amber-300/90 pt-0.5">
-                  iPhone Safari tip: <strong>720p (2.5–3.0 Mbps)</strong> gives the longest crash-free live sessions on iPhone.
+                  iPhone Safari tip: <strong>720p @ 60 FPS</strong> is great for cellular hotspots; <strong>1080p @ 60 FPS</strong> works best on gym Wi-Fi.
                 </p>
               )}
             </div>

@@ -319,10 +319,10 @@ export default function StudioPage() {
         recorderRef.current?.stopReplayBuffer();
       }
 
-      const effectiveStreamFps = isIphone ? Math.min(streamFps, 30) : streamFps;
-      const effectiveBitrateKbps = isIphone ? Math.min(bitrateKbps, 3500) : bitrateKbps;
-      const effectiveWidth = isIphone ? Math.min(streamWidth, 1280) : streamWidth;
-      const effectiveHeight = isIphone ? Math.min(streamHeight, 720) : streamHeight;
+      const effectiveStreamFps = streamFps;
+      const effectiveBitrateKbps = bitrateKbps;
+      const effectiveWidth = streamWidth;
+      const effectiveHeight = streamHeight;
 
       if (compositorRef.current) {
         compositorRef.current.setTargetFps(effectiveStreamFps);

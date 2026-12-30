@@ -295,12 +295,12 @@ export class VideoCompositor {
       this.targetFps = 60;
       this.lowCpuMode = true;
     } else if (this.isIphone) {
-      // iPhone Safari WebKit memory guard: 720p @ 30 FPS with shadowBlur disabled avoids Jetsam OOM kills
+      // iPhone Safari WebKit memory guard: light 720p preview @ 60 FPS with shadowBlur disabled
       this.basePreviewWidth = 1280;
       this.basePreviewHeight = 720;
       this.renderWidth = 1280;
       this.renderHeight = 720;
-      this.targetFps = 30;
+      this.targetFps = 60;
       this.lowCpuMode = true;
     } else if (resolved === 'lite') {
       // Lite / Eco Mode: 720p @ 30 FPS, no expensive canvas shadow blurs, single-pass render
@@ -743,21 +743,10 @@ export class VideoCompositor {
     const prevH = this.renderHeight;
     const prevFps = this.targetFps;
 
-    // Prevent iOS WebKit GPU Process pixel-buffer backlog & CoreGraphics shadowBlur VRAM spikes while live
+    // Disable heavy CoreGraphics shadowBlur while live on iOS while keeping selected resolution & full 60 FPS
     if (this.isIosDevice) {
       this.lowCpuMode = true;
       this.previewCtx.imageSmoothingQuality = 'low';
-    }
-    if (this.isIphone) {
-      this.targetFps = 30;
-      if (this.renderWidth > 1280 || this.renderHeight > 720) {
-        this.renderWidth = 1280;
-        this.renderHeight = 720;
-        if (this.canvas) {
-          this.canvas.width = 1280;
-          this.canvas.height = 720;
-        }
-      }
     }
 
     const canvasWithCapture = this.canvas as HTMLCanvasElement & {
@@ -765,7 +754,7 @@ export class VideoCompositor {
       mozCaptureStream?(fps?: number): MediaStream;
     };
 
-    const streamFps = this.isIphone ? 30 : this.targetFps || 60;
+    const streamFps = this.targetFps || 60;
     const canvasStream = canvasWithCapture.captureStream
       ? canvasWithCapture.captureStream(streamFps)
       : canvasWithCapture.mozCaptureStream
