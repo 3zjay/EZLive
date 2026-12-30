@@ -262,21 +262,37 @@ export default function StudioPage() {
       // Close any existing orphaned relay/MediaRecorder before opening a fresh broadcast
       stopRelayPipeline();
 
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const platform = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
+      const maxTouch = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+      const isIphone = /iPhone|iPod/i.test(ua);
+      const isIos = isIphone || /iPad/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
+
       // Determine optimal browser MediaRecorder container & codec
       // Hardware H.264 is MANDATORY for zero-CPU passthrough copy on the cloud relay.
-      // Prefer explicit H.264 + AAC before bare video/mp4 so WebKit muxes audio when supported.
+      // iOS Safari honors videoBitsPerSecond when bare 'video/mp4' is used (while uncloned mic track keeps AAC audio intact).
       let mime = '';
       let isH264 = false;
       if (typeof MediaRecorder !== 'undefined') {
-        const h264Priorities = [
-          'video/mp4;codecs=avc1.64002A,mp4a.40.2',
-          'video/mp4;codecs=avc1,mp4a.40.2',
-          'video/mp4',
-          'video/mp4;codecs=avc1',
-          'video/webm;codecs=h264,opus',
-          'video/webm;codecs=h264',
-          'video/webm;codecs=avc1',
-        ];
+        const h264Priorities = isIos
+          ? [
+              'video/mp4',
+              'video/mp4;codecs=avc1.64002A,mp4a.40.2',
+              'video/mp4;codecs=avc1,mp4a.40.2',
+              'video/mp4;codecs=avc1',
+              'video/webm;codecs=h264,opus',
+              'video/webm;codecs=h264',
+              'video/webm;codecs=avc1',
+            ]
+          : [
+              'video/mp4;codecs=avc1.64002A,mp4a.40.2',
+              'video/mp4;codecs=avc1,mp4a.40.2',
+              'video/mp4',
+              'video/mp4;codecs=avc1',
+              'video/webm;codecs=h264,opus',
+              'video/webm;codecs=h264',
+              'video/webm;codecs=avc1',
+            ];
         for (const candidate of h264Priorities) {
           if (MediaRecorder.isTypeSupported(candidate)) {
             mime = candidate;
@@ -307,12 +323,6 @@ export default function StudioPage() {
         } catch {}
         liveStreamCleanupRef.current = null;
       }
-
-      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
-      const platform = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
-      const maxTouch = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
-      const isIphone = /iPhone|iPod/i.test(ua);
-      const isIos = isIphone || /iPad/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
 
       // Stop any background replay recorder on iOS so two MediaRecorders never compete for VideoToolbox/RAM
       if (isIos) {
@@ -1410,7 +1420,7 @@ export default function StudioPage() {
                   : {}),
               width: { ideal: targetW },
               height: { ideal: targetH },
-              frameRate: { ideal: is60fps ? 60 : 30 },
+              frameRate: is60fps ? { min: 45, ideal: 60, max: 60 } : { ideal: 30 },
             },
             audio: preserveLiveAudio
               ? false
@@ -1427,11 +1437,16 @@ export default function StudioPage() {
           try {
             // Attempt 2: Video with ideal deviceId + simple audio (or video-only if preserving live audio)
             stream = await navigator.mediaDevices.getUserMedia({
-              video: videoDevId
-                ? { deviceId: { ideal: videoDevId } }
-                : isMobileOrTablet
-                  ? { facingMode: { ideal: facing } }
-                  : true,
+              video: {
+                ...(videoDevId
+                  ? { deviceId: { ideal: videoDevId } }
+                  : isMobileOrTablet
+                    ? { facingMode: { ideal: facing } }
+                    : {}),
+                width: { ideal: targetW },
+                height: { ideal: targetH },
+                frameRate: { ideal: is60fps ? 60 : 30 },
+              },
               audio: preserveLiveAudio ? false : true,
             });
           } catch (audioErr) {

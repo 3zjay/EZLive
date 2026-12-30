@@ -259,7 +259,8 @@ export class VideoCompositor {
             renderer.includes('adreno 8') ||
             renderer.includes('immortalis') ||
             renderer.includes('apple m') ||
-            renderer.includes('apple a1')
+            renderer.includes('apple a1') ||
+            renderer.includes('apple gpu')
           ) {
             isFlagshipMobileGpu = true;
           }
@@ -267,8 +268,8 @@ export class VideoCompositor {
       }
     } catch {}
 
-    // Flagship foldables & phones (Samsung Galaxy Z Fold / S Ultra, iPad Pro) get full Pro 1080p60 capability
-    if (isFlagshipMobileGpu || /SM-F9|Fold|Ultra|iPad/i.test(ua) || (cores >= 8 && memory >= 8 && !isIntegratedOrWeakGpu)) {
+    // Flagship foldables & Apple devices (Samsung Galaxy Z Fold / S Ultra, iPad, iPhone) get full Pro 60 FPS capability
+    if (isFlagshipMobileGpu || /SM-F9|Fold|Ultra|iPad|iPhone/i.test(ua) || (cores >= 8 && memory >= 8 && !isIntegratedOrWeakGpu)) {
       return 'pro';
     }
     if (cores <= 4 || memory <= 4 || isIntegratedOrWeakGpu) {
@@ -1003,12 +1004,14 @@ export class VideoCompositor {
   }
 
   private render(timestamp: number) {
-    // Throttle frame loop to targetFps (e.g. 60 FPS on Fold/iPad, 30 FPS on Lite/Balanced)
-    const targetIntervalMs = 1000 / (this.targetFps || 60);
-    if (timestamp - this.lastRenderFrameTime < targetIntervalMs - 2) {
-      return;
+    // Only throttle when targeting below 55 FPS (e.g. 30 FPS); at 60 FPS let native rAF run free to avoid vsync-jitter halving to 30 FPS
+    if (this.targetFps > 0 && this.targetFps < 55) {
+      const targetIntervalMs = 1000 / this.targetFps;
+      if (timestamp - this.lastRenderFrameTime < targetIntervalMs - 2) {
+        return;
+      }
+      this.lastRenderFrameTime = timestamp;
     }
-    this.lastRenderFrameTime = timestamp;
 
     this.frameCount++;
     if (timestamp - this.lastFpsUpdateTime >= 1000) {
