@@ -75,7 +75,7 @@ export const LEAGUE_PACKS: Record<LeaguePackId, LeaguePackConfig> = {
     name: '6ix Side',
     short: '6IX',
     eyebrow: 'OFFICIAL COLLAB',
-    bugTag: 'HOOP CULTURE × 6SIDE PBL',
+    bugTag: 'HOOP CULTURE × 6SIDE',
     primary: '#e8430a',
     accent: '#facc15',
     logoUrl: '/league-packs/6ixside/logo.png',
